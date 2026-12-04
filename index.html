@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ruta en casa</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE: cuadro de mandos de ciclismo, directo, legible mientras pedaleas
+   IDEA: el ciclocomputador del manillar + el perfil del libro de ruta de una etapa
+   PICTURE: mapa con la ruta coloreada por pendiente y perfil de altimetría con tu posición
+   COLOUR and TYPE: asfalto, blanco, coral para subir, turquesa para bajar; Barlow Condensed para cifras
+   LAYOUT: barra de conexión, mapa + perfil, cifras grandes, controles al pulgar, ajustes plegados */
+:root{color-scheme:light dark;--bg:light-dark(#f3f2ee,#1b1f23);--card:light-dark(#fff,#252a30);--ink:light-dark(#16191c,#f4f4f2);--mute:light-dark(#5d646b,#9aa3ab);--line:light-dark(#dcdcd6,#343a41);--up:#ff5a36;--down:#2fb9b3;--flat:#8a9097}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.num{font-family:"Barlow Condensed",system-ui,sans-serif;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+button,select,input{font:inherit;color:inherit}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.btn.pri{background:var(--up);border-color:var(--up);color:#fff}
+.btn:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--down);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:8px max(4vw,12px) 24px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:8px 0 12px}
+.top h1{font:700 32px/1.05 "Barlow Condensed",sans-serif;margin:0}
+.pill{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--flat);flex:none}
+.dot.on{background:var(--down)}.dot.busy{background:#e8b100}
+</style>
+<header class="top">
+  <div><h1>Ruta en casa</h1><span class="pill"><span class="dot" id="dot"></span><span id="estado">Bici sin conectar</span></span></div>
+  <button class="btn pri" id="bConectar">Conectar bici</button>
+</header>
+
+<style>
+.ruta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.ruta .info{flex:1 1 220px;font-size:14px;color:var(--mute)}
+.ruta .info b{color:var(--ink);font-size:16px;display:block}
+#fGpx{position:absolute;width:1px;height:1px;opacity:0}
+</style>
+<section class="ruta">
+  <div class="info"><b id="rNombre">Sin ruta cargada</b><span id="rDatos">Carga un GPX (Wikiloc, Komoot, Strava…) o usa la ruta de prueba</span></div>
+  <label class="btn" for="fGpx">Cargar GPX</label>
+  <input type="file" id="fGpx">
+  <button class="btn" id="bDemo">Ruta de prueba</button>
+</section>
+
+<style>
+.vista{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#map{height:min(44vh,420px);border-radius:16px;background:var(--card);border:1px solid var(--line);z-index:0}
+#map.nomap{display:grid;place-items:center;color:var(--mute);font-size:14px;padding:20px;text-align:center}
+.perfil{position:relative;height:110px;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.perfil canvas{position:absolute;inset:0;width:100%;height:100%}
+.perfil .lab{position:absolute;left:10px;top:5px;font-size:13px;color:var(--mute)}
+</style>
+<section class="vista">
+  <div id="map"></div>
+  <div class="perfil"><canvas id="cv"></canvas><span class="lab" id="pLab">Perfil de la ruta</span></div>
+</section>
+
+<style>
+.panel{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.c small{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.c .num{font-size:clamp(28px,6vw,40px)}
+.c .u{font-size:14px;color:var(--mute);margin-left:4px;white-space:nowrap}
+.c.big{grid-column:span 2}
+.c.big .num{font-size:clamp(52px,12vw,80px)}
+#vPend.up{color:var(--up)}#vPend.down{color:var(--down)}
+@media(max-width:600px){.panel{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="panel">
+  <div class="c big"><small>Pendiente</small><span class="num" id="vPend">0,0</span><span class="u">%</span></div>
+  <div class="c big"><small>Resistencia <span id="vResRep"></span></small><span class="num" id="vRes">–</span><span class="u" id="vResMax"></span></div>
+  <div class="c"><small>Velocidad</small><span class="num" id="vVel">0,0</span><span class="u">km/h</span></div>
+  <div class="c"><small>Potencia</small><span class="num" id="vPot">–</span><span class="u">W</span></div>
+  <div class="c"><small>Cadencia</small><span class="num" id="vCad">–</span><span class="u">rpm</span></div>
+  <div class="c"><small>Tiempo</small><span class="num" id="vTiempo">0:00</span></div>
+  <div class="c"><small>Recorrido</small><span class="num" id="vDist">0,00</span><span class="u" id="vDistT">/ – km</span></div>
+  <div class="c"><small>Altitud</small><span class="num" id="vEle">–</span><span class="u">m</span></div>
+  <div class="c"><small>Desnivel subido</small><span class="num" id="vAsc">0</span><span class="u" id="vAscT">m</span></div>
+  <div class="c"><small>Pulso</small><span class="num" id="vHr">–</span><span class="u">ppm</span></div>
+</section>
+
+<style>
+#msg{font-size:15px;color:var(--mute);min-height:1.5em;margin:10px 0 0}
+.ctl{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 0;background:linear-gradient(transparent,var(--bg) 35%);z-index:5}
+.ctl .btn{flex:1;min-height:58px;font-size:19px}
+</style>
+<p id="msg" role="status"></p>
+<section class="ctl">
+  <button class="btn pri" id="bStart">Empezar</button>
+  <button class="btn" id="bReset">Reiniciar</button>
+</section>
+
+<style>
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2px 14px;margin-top:10px}
+summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+.aj{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;padding:6px 0 14px}
+.aj label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.aj output{color:var(--ink);font-weight:600}
+.aj select,.aj input[type=number]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+.aj input[type=range]{width:100%;accent-color:var(--up);min-height:32px}
+.aj .chk{display:flex;align-items:center;gap:10px;color:var(--ink)}
+.chk input{width:22px;height:22px;accent-color:var(--up)}
+#log{font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--mute);white-space:pre-wrap;max-height:180px;overflow:auto;margin:0 0 12px}
+.nota{font-size:14px;color:var(--mute);margin-top:14px}
+</style>
+<details>
+  <summary>Ajustes de dureza</summary>
+  <div class="aj">
+    <label>Cómo controlar la bici
+      <select id="sModo"><option value="nivel">Nivel de resistencia según la pendiente</option><option value="sim">Simulación de pendiente (FTMS)</option></select></label>
+    <label>Nivel en llano: <output id="oLlano"></output><input type="range" id="sLlano" min="1" max="32" step="1"></label>
+    <label>Niveles por cada 1 % de pendiente: <output id="oPorPct"></output><input type="range" id="sPorPct" min="0.25" max="3" step="0.25"></label>
+    <label>Dureza de las cuestas: <output id="oDif"></output><input type="range" id="sDif" min="25" max="150" step="5"></label>
+    <label>Niveles de tu bici (15 en la EB 900, 32 en la Training Bike 900)<input type="number" id="sNiveles" min="4" max="100" inputmode="numeric"></label>
+    <label>Tu peso en kg (para la velocidad)<input type="number" id="sPeso" min="30" max="200" inputmode="numeric"></label>
+    <label>Velocidad en la ruta
+      <select id="sVel"><option value="virtual">Calculada con potencia y pendiente</option><option value="bici">La que marca la bici</option></select></label>
+    <label class="chk"><input type="checkbox" id="sSeguir"> El mapa sigue tu posición</label>
+  </div>
+</details>
+<details>
+  <summary>Diagnóstico Bluetooth</summary>
+  <pre id="log"></pre>
+</details>
+<p class="nota">Necesita Chrome en Android y abrirse desde una dirección https. Antes de conectar, cierra Kinomap y E-Connected: la bici solo acepta una app a la vez. La pantalla se mantiene encendida mientras ruedas.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const fmt=(n,d=1)=>Number(n).toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
+const hms=t=>{t=Math.floor(t);const h=Math.floor(t/3600),m=Math.floor(t/60)%60,s=t%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')};
+const msg=t=>{$('msg').textContent=t};
+function log(t){const l=$('log');l.textContent=(new Date().toLocaleTimeString('es-ES')+'  '+t+'\n'+l.textContent).slice(0,8000)}
+function estado(c,t){$('dot').className='dot '+c;$('estado').textContent=t}
+function esOscuro(){const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches}
+
+/* ---------- ajustes ---------- */
+const S={modo:'nivel',llano:4,porPct:1,dif:100,niveles:15,peso:80,vel:'virtual',seguir:true};
+try{Object.assign(S,JSON.parse(localStorage.getItem('rutaAjustes')||'{}'))}catch(e){}
+const guardar=()=>{try{localStorage.setItem('rutaAjustes',JSON.stringify(S))}catch(e){}};
+let forzarEnvio=false,nivelMin=1;
+function pintaAjustes(){
+  $('sModo').value=S.modo;$('sLlano').max=S.niveles;$('sLlano').value=S.llano;$('oLlano').textContent=S.llano;
+  $('sPorPct').value=S.porPct;$('oPorPct').textContent=fmt(S.porPct,2);
+  $('sDif').value=S.dif;$('oDif').textContent=S.dif+' %';
+  $('sNiveles').value=S.niveles;$('sPeso').value=S.peso;$('sVel').value=S.vel;$('sSeguir').checked=S.seguir;
+  $('vResMax').textContent='/ '+S.niveles;
+}
+[['sModo','modo',String],['sLlano','llano',Number],['sPorPct','porPct',Number],['sDif','dif',Number],['sNiveles','niveles',Number],['sPeso','peso',Number],['sVel','vel',String]].forEach(([id,k,f])=>{
+  const el=$(id);el.addEventListener(el.type==='number'?'change':'input',()=>{
+    const v=f(el.value);if(typeof v==='number'&&!(v>0))return;
+    S[k]=v;if(k==='niveles'){S.niveles=Math.max(4,Math.round(v));S.llano=Math.min(S.llano,S.niveles)}
+    guardar();pintaAjustes();forzarEnvio=true});
+});
+$('sSeguir').addEventListener('change',()=>{S.seguir=$('sSeguir').checked;guardar()});
+pintaAjustes();
+
+/* ---------- ruta ---------- */
+const PASO=10;let R=null;
+function hav(a,b){const t=Math.PI/180,dLa=(b[0]-a[0])*t,dLo=(b[1]-a[1])*t,x=Math.sin(dLa/2)**2+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dLo/2)**2;return 12742000*Math.asin(Math.sqrt(x))}
+function preparar(nombre,raw){
+  const pts=[];let d=0;
+  for(const p of raw){if(!isFinite(p[0])||!isFinite(p[1]))continue;if(pts.length){const s=hav(pts[pts.length-1],p);if(s<0.5)continue;d+=s}pts.push([p[0],p[1],p[2],d])}
+  if(pts.length<2)throw new Error('El GPX no tiene puntos suficientes.');
+  let sinAlt=pts.filter(p=>isFinite(p[2])).length<2;
+  if(sinAlt)pts.forEach(p=>p[2]=0);
+  else{let ult=pts.find(p=>isFinite(p[2]))[2];for(const p of pts){if(isFinite(p[2]))ult=p[2];else p[2]=ult}}
+  const n=Math.ceil(d/PASO)+1;let e=new Float32Array(n),j=0;
+  for(let i=0;i<n;i++){const x=Math.min(i*PASO,d);while(j<pts.length-2&&pts[j+1][3]<x)j++;const a=pts[j],b=pts[j+1],k=b[3]>a[3]?Math.max(0,Math.min(1,(x-a[3])/(b[3]-a[3]))):0;e[i]=a[2]+(b[2]-a[2])*k}
+  for(let pase=0;pase<2;pase++){const o=new Float32Array(n);for(let i=0;i<n;i++){let t=0,c=0;for(let q=-3;q<=3;q++){const m=i+q;if(m>=0&&m<n){t+=e[m];c++}}o[i]=t/c}e=o}
+  const asc=new Float32Array(n);let mn=Infinity,mx=-Infinity;
+  for(let i=0;i<n;i++){if(i)asc[i]=asc[i-1]+Math.max(0,e[i]-e[i-1]);mn=Math.min(mn,e[i]);mx=Math.max(mx,e[i])}
+  R={nombre,pts,total:d,ele:e,asc,min:mn,max:mx,sinAlt};
+  $('rNombre').textContent=nombre;
+  $('rDatos').textContent=fmt(d/1000,1)+' km · +'+Math.round(asc[n-1])+' m'+(sinAlt?' · el GPX no trae altitud: será todo llano':' · de '+Math.round(mn)+' a '+Math.round(mx)+' m');
+  $('pLab').textContent=sinAlt?'Sin datos de altitud':Math.round(mn)+'–'+Math.round(mx)+' m';
+  reiniciar();dibujarRuta();
+}
+function eleAt(d){const x=Math.max(0,Math.min(R.total,d))/PASO,i=Math.min(Math.floor(x),R.ele.length-2),k=Math.min(1,x-i);return R.ele[i]+(R.ele[i+1]-R.ele[i])*k}
+function pendAt(d){if(!R||R.sinAlt)return 0;const a=Math.max(0,d-20),b=Math.min(R.total,d+20);if(b-a<5)return 0;return Math.max(-25,Math.min(25,(eleAt(b)-eleAt(a))/(b-a)*100))}
+function ascAt(d){return R.asc[Math.min(R.asc.length-1,Math.floor(d/PASO))]}
+function posAt(d){const p=R.pts;let lo=0,hi=p.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(p[m][3]<=d)lo=m;else hi=m}const a=p[lo],b=p[hi],k=b[3]>a[3]?Math.max(0,Math.min(1,(d-a[3])/(b[3]-a[3]))):0;return[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k]}
+function leerGpx(txt,nombre){
+  const x=new DOMParser().parseFromString(txt,'application/xml');
+  if(x.getElementsByTagName('parsererror').length)throw new Error('El archivo no es un GPX válido.');
+  let nodos=[...x.getElementsByTagNameNS('*','trkpt')];if(nodos.length<2)nodos=[...x.getElementsByTagNameNS('*','rtept')];
+  const raw=nodos.map(n=>{const e=n.getElementsByTagNameNS('*','ele')[0];return[parseFloat(n.getAttribute('lat')),parseFloat(n.getAttribute('lon')),e?parseFloat(e.textContent):NaN]});
+  const nm=x.getElementsByTagNameNS('*','name')[0];
+  preparar((nm&&nm.textContent.trim())||nombre,raw);
+}
+$('fGpx').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const t=await f.text();leerGpx(t,f.name.replace(/\.gpx$/i,''));
+    try{if(t.length<3e6){localStorage.setItem('rutaGpx',t);localStorage.setItem('rutaNombre',f.name.replace(/\.gpx$/i,''))}}catch(_){}
+    msg('Ruta cargada. Conecta la bici, empieza a pedalear y pulsa Empezar.')}
+  catch(err){msg(err.message)}
+  e.target.value='';
+});
+$('bDemo').addEventListener('click',()=>{
+  const raw=[],N=900,c=[41.47,1.98];
+  for(let i=0;i<=N;i++){const t=i/N,a=2*Math.PI*t;raw.push([c[0]+0.018*Math.sin(a),c[1]+0.024*Math.sin(2*a),300+140*Math.sin(Math.PI*t)**2+22*Math.sin(7*a)])}
+  preparar('Ruta de prueba (trazado y perfil inventados)',raw);
+  try{localStorage.removeItem('rutaGpx')}catch(e){}
+  msg('Ruta de prueba cargada: sirve para comprobar que la resistencia cambia.');
+});
+
+/* ---------- mapa y perfil ---------- */
+let mapa=null,capa=null,marca=null,ultMapa=0;
+const colorPend=g=>g>8?'#c81e1e':g>5?'#ff5a36':g>2?'#f2a20c':g<-2?'#2fb9b3':'#8a9097';
+if(window.L){mapa=L.map('map').setView([40.4,-3.7],5);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(mapa)}
+else{$('map').className='nomap';$('map').textContent='No se ha podido cargar el mapa (¿sin conexión?). La ruta y la resistencia funcionan igual.'}
+function dibujarRuta(){
+  if(!mapa)return;if(capa)capa.remove();capa=L.layerGroup().addTo(mapa);
+  const todos=R.pts.map(p=>[p[0],p[1]]);
+  L.polyline(todos,{color:'#000',weight:10,opacity:.3}).addTo(capa);
+  let j=0;
+  for(let d0=0;d0<R.total;d0+=100){
+    const d1=Math.min(R.total,d0+100),g=R.sinAlt?0:(eleAt(d1)-eleAt(d0))/Math.max(1,d1-d0)*100,linea=[posAt(d0)];
+    while(j<R.pts.length&&R.pts[j][3]<=d0)j++;
+    while(j<R.pts.length&&R.pts[j][3]<d1){linea.push(todos[j]);j++}
+    linea.push(posAt(d1));
+    L.polyline(linea,{color:colorPend(g),weight:6,opacity:.95}).addTo(capa);
+  }
+  marca=L.circleMarker(posAt(0),{radius:9,color:'#fff',weight:3,fillColor:'#ff5a36',fillOpacity:1}).addTo(capa);
+  mapa.invalidateSize();mapa.fitBounds(L.latLngBounds(todos),{padding:[20,20]});
+}
+const cv=$('cv');
+function perfil(){
+  const W=cv.clientWidth,H=cv.clientHeight,r=devicePixelRatio||1;if(!W)return;
+  if(cv.width!==Math.round(W*r)||cv.height!==Math.round(H*r)){cv.width=Math.round(W*r);cv.height=Math.round(H*r)}
+  const c=cv.getContext('2d');c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,W,H);if(!R)return;
+  const top=26,bot=H-4,span=Math.max(20,R.max-R.min),n=R.ele.length,paso=Math.max(1,Math.floor(n/(W*2)));
+  const X=i=>i/(n-1)*W,Y=e=>bot-(e-R.min)/span*(bot-top);
+  const area=(hasta,color)=>{c.beginPath();c.moveTo(0,bot);for(let i=0;i<hasta;i+=paso)c.lineTo(X(i),Y(R.ele[i]));c.lineTo(X(hasta),Y(R.ele[hasta]));c.lineTo(X(hasta),bot);c.closePath();c.fillStyle=color;c.fill()};
+  area(n-1,esOscuro()?'#3a4149':'#e3e2dc');
+  const ip=Math.min(n-1,Math.round(pos/PASO));if(ip>0)area(ip,'rgba(255,90,54,.85)');
+  const x=X(ip);c.strokeStyle=esOscuro()?'#fff':'#16191c';c.lineWidth=2;c.beginPath();c.moveTo(x,top-6);c.lineTo(x,bot);c.stroke();
+}
+const ro=new ResizeObserver(()=>{perfil();if(mapa)mapa.invalidateSize()});ro.observe(cv.parentElement);
+
+/* ---------- Bluetooth FTMS ---------- */
+const B={vel:0,cad:null,pot:null,res:null,hr:null,t:0};
+let dev=null,cp=null,cola=Promise.resolve(),escala=10,combos=[{b:1,s:10},{b:2,s:10},{b:1,s:1},{b:2,s:1}],ci=0,ultimoNivel=null;
+function escribir(bytes,txt){
+  if(!cp)return Promise.resolve();
+  const car=cp,b=new Uint8Array(bytes);
+  cola=cola.then(()=>{log('→ '+txt+'  ['+[...b].map(x=>x.toString(16).padStart(2,'0')).join(' ')+']');return car.writeValueWithResponse?car.writeValueWithResponse(b):car.writeValue(b)}).catch(e=>log('Error al escribir: '+e.message));
+  return cola;
+}
+function enviarNivel(n){ultimoNivel=n;const c=combos[ci],raw=Math.round(n*c.s);escribir(c.b===1&&raw<=255?[4,raw]:[4,raw&255,(raw>>8)&255],'nivel '+n)}
+function enviarSim(g){const gi=Math.round(g*100);escribir([0x11,0,0,gi&255,(gi>>8)&255,40,51],'pendiente '+fmt(g,1)+' %')}
+function onCP(e){
+  const v=e.target.value;if(v.byteLength<3||v.getUint8(0)!==0x80)return;
+  const op=v.getUint8(1),r=v.getUint8(2),txt={1:'OK',2:'no soportado',3:'parámetro no válido',4:'falló',5:'control no permitido'}[r]||r;
+  log('← respuesta a 0x'+op.toString(16)+': '+txt);
+  if(r===5){escribir([0],'pedir control');forzarEnvio=true}
+  if(op===4&&r!==1&&ultimoNivel!=null&&ci<combos.length-1){ci++;log('Probando otro formato de nivel ('+(ci+1)+'/4)');enviarNivel(ultimoNivel)}
+  if(op===0x11&&r!==1)msg('Tu bici no acepta la simulación de pendiente: en Ajustes elige "Nivel de resistencia según la pendiente".');
+}
+function onBike(e){
+  const v=e.target.value;
+  try{let f=v.getUint16(0,true),o=2;
+    if(!(f&1)){B.vel=v.getUint16(o,true)/100;o+=2}
+    if(f&2)o+=2;
+    if(f&4){B.cad=v.getUint16(o,true)/2;o+=2}
+    if(f&8)o+=2;
+    if(f&16)o+=3;
+    if(f&32){B.res=v.getInt16(o,true);o+=2}
+    if(f&64){B.pot=v.getInt16(o,true);o+=2}
+    if(f&128)o+=2;
+    if(f&256)o+=5;
+    if(f&512){B.hr=v.getUint8(o);o+=1}
+  }catch(err){}
+  B.t=Date.now();
+}
+function nivelBici(){if(B.res==null)return null;return B.res>S.niveles+1?B.res/10:B.res}
+function desconectada(){cp=null;estado('','Bici desconectada');$('bConectar').textContent='Reconectar';msg('Se ha perdido la conexión con la bici. Pedalea y pulsa Reconectar.');log('Desconectada')}
+async function conectar(){
+  if(!navigator.bluetooth){msg('Este navegador no permite Bluetooth. Abre la página en Chrome para Android, desde una dirección https.');return}
+  try{
+    if(!dev){estado('busy','Buscando la bici…');
+      dev=await navigator.bluetooth.requestDevice({filters:[{services:[0x1826]},{namePrefix:'Domyos'},{namePrefix:'DOMYOS'}],optionalServices:[0x1826]});
+      dev.addEventListener('gattserverdisconnected',desconectada)}
+    estado('busy','Conectando con '+(dev.name||'la bici')+'…');
+    const srv=await dev.gatt.connect(),sv=await srv.getPrimaryService(0x1826);
+    log('Conectado a '+(dev.name||'bici'));
+    const ibd=await sv.getCharacteristic(0x2ad2);ibd.oncharacteristicvaluechanged=onBike;await ibd.startNotifications();
+    try{const v=await (await sv.getCharacteristic(0x2ad6)).readValue(),rg={min:v.getInt16(0,true),max:v.getInt16(2,true),inc:v.getUint16(4,true)};
+      log('Rango de resistencia que informa la bici: '+JSON.stringify(rg));
+      if(rg.max>0){escala=rg.max<=60?1:10;S.niveles=Math.max(4,Math.round(rg.max/escala));nivelMin=Math.max(1,Math.round(rg.min/escala));S.llano=Math.min(S.llano,S.niveles);guardar();pintaAjustes()}
+    }catch(e){log('La bici no informa del rango de resistencia; uso el de Ajustes')}
+    const otra=escala===10?1:10;combos=[{b:1,s:escala},{b:2,s:escala},{b:1,s:otra},{b:2,s:otra}];ci=0;
+    try{cp=await sv.getCharacteristic(0x2ad9);cp.oncharacteristicvaluechanged=onCP;await cp.startNotifications();await escribir([0],'pedir control');await escribir([7],'empezar')}
+    catch(e){cp=null;log('Sin punto de control: '+e.message);msg('La bici envía datos pero no deja controlar la resistencia.')}
+    estado('on','Conectada: '+(dev.name||'bici'));$('bConectar').textContent='Reconectar';forzarEnvio=true;
+    if(cp)msg(R?'Bici conectada. Pedalea y pulsa Empezar.':'Bici conectada. Ahora carga una ruta.');
+  }catch(e){
+    if(e.name==='NotFoundError'){estado('','Bici sin conectar');msg('No se ha elegido ninguna bici. Pedalea para encenderla y vuelve a intentarlo.')}
+    else{estado('','Error de conexión');msg('No se ha podido conectar: '+e.message);log(e.message)}
+  }
+}
+$('bConectar').addEventListener('click',conectar);
+
+/* ---------- marcha ---------- */
+let pos=0,vs=0,tiempo=0,marcha=false,acabado=false,ultimo=performance.now(),ultEnvio=0,ultObj=null,wl=null;
+async function pedirPantalla(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
+function liberarPantalla(){try{if(wl)wl.release()}catch(e){}wl=null}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&marcha)pedirPantalla()});
+function reiniciar(){pos=0;vs=0;tiempo=0;marcha=false;acabado=false;ultObj=null;forzarEnvio=true;$('bStart').textContent='Empezar';liberarPantalla()}
+function objetivoNivel(g){return Math.max(nivelMin,Math.min(S.niveles,Math.round(S.llano+g*S.dif/100*S.porPct)))}
+function velVirtual(P,g){const m=S.peso+10,th=Math.atan(g/100),F=m*9.81*(Math.sin(th)+0.005*Math.cos(th)),k=0.24,f=v=>P-F*v-k*v*v*v;
+  if(f(25)>0)return 25;let lo=0,hi=25;for(let i=0;i<40;i++){const md=(lo+hi)/2;if(f(md)>0)lo=md;else hi=md}return lo}
+function controlar(g){
+  if(!cp||Date.now()-ultEnvio<1500)return;
+  if(S.modo==='nivel'){const n=objetivoNivel(g);if(n!==ultObj||forzarEnvio){enviarNivel(n);ultObj=n;ultEnvio=Date.now();forzarEnvio=false}}
+  else{const gr=Math.round(Math.max(-20,Math.min(20,g*S.dif/100))*10)/10;if(gr!==ultObj||forzarEnvio){enviarSim(gr);ultObj=gr;ultEnvio=Date.now();forzarEnvio=false}}
+}
+$('bStart').addEventListener('click',()=>{
+  if(!R){msg('Primero carga una ruta.');return}
+  if(acabado)reiniciar();
+  marcha=!marcha;$('bStart').textContent=marcha?'Pausa':'Seguir';
+  if(marcha){forzarEnvio=true;pedirPantalla();if(cp)escribir([7],'empezar');msg(cp?'¡En marcha!':'Sin bici conectada: la ruta no avanzará hasta que la conectes y pedalees.')}
+  else{liberarPantalla();msg('En pausa.')}
+});
+$('bReset').addEventListener('click',()=>{reiniciar();msg('Ruta reiniciada.')});
+function tick(){
+  const ahora=performance.now(),dt=Math.min(1,(ahora-ultimo)/1000);ultimo=ahora;
+  if(marcha&&R){
+    const g=pendAt(pos),vivo=Date.now()-B.t<3000;let vt=0;
+    if(vivo)vt=S.vel==='virtual'&&B.pot!=null?velVirtual(Math.max(0,B.pot),g):B.vel/3.6;
+    vs+=(vt-vs)*Math.min(1,dt*0.7);if(vt===0&&vs<0.05)vs=0;
+    pos+=vs*dt;tiempo+=dt;
+    if(pos>=R.total){pos=R.total;marcha=false;acabado=true;$('bStart').textContent='Empezar';liberarPantalla();
+      msg('¡Ruta terminada! '+fmt(R.total/1000,1)+' km en '+hms(tiempo)+'.');if(cp)enviarNivel(nivelMin)}
+    else controlar(g);
+  }
+  pintar();
+}
+function pintar(){
+  const g=R?pendAt(pos):0,p=$('vPend'),nb=nivelBici();
+  p.textContent=fmt(g,1);p.className='num'+(g>1?' up':g<-1?' down':'');
+  $('vRes').textContent=S.modo==='nivel'?(R?objetivoNivel(g):'–'):(nb!=null?Math.round(nb):'–');
+  $('vResRep').textContent=S.modo==='nivel'&&nb!=null?'· la bici marca '+Math.round(nb):'';
+  $('vVel').textContent=fmt(vs*3.6,1);
+  $('vPot').textContent=B.pot!=null?B.pot:'–';
+  $('vCad').textContent=B.cad!=null?Math.round(B.cad):'–';
+  $('vHr').textContent=B.hr||'–';
+  $('vTiempo').textContent=hms(tiempo);
+  $('vDist').textContent=fmt(pos/1000,2);
+  $('vDistT').textContent=R?'/ '+fmt(R.total/1000,1)+' km':'/ – km';
+  $('vEle').textContent=R&&!R.sinAlt?Math.round(eleAt(pos)):'–';
+  $('vAsc').textContent=R?Math.round(ascAt(pos)):0;
+  $('vAscT').textContent=R?'/ '+Math.round(R.asc[R.asc.length-1])+' m':'m';
+  if(marca&&R&&Date.now()-ultMapa>1000){ultMapa=Date.now();const ll=posAt(pos);marca.setLatLng(ll);if(S.seguir&&marcha)mapa.panTo(ll)}
+  perfil();
+}
+setInterval(tick,250);
+
+try{const t=localStorage.getItem('rutaGpx');if(t){leerGpx(t,localStorage.getItem('rutaNombre')||'Ruta');msg('Se ha cargado tu última ruta.')}}catch(e){}
+if(!navigator.bluetooth)msg('Este navegador no permite Bluetooth: abre la página en Chrome para Android.');
+}
+</script>
+</body>
+</html>
