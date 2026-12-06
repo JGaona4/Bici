@@ -261,7 +261,7 @@ function escribir(bytes,txt){
   cola=cola.then(()=>{log('→ '+txt+'  ['+[...b].map(x=>x.toString(16).padStart(2,'0')).join(' ')+']');return car.writeValueWithResponse?car.writeValueWithResponse(b):car.writeValue(b)}).catch(e=>log('Error al escribir: '+e.message));
   return cola;
 }
-function enviarNivel(n){ultimoNivel=n;const c=combos[ci],raw=Math.round(n*c.s);escribir(c.b===1&&raw<=255?[4,raw]:[4,raw&255,(raw>>8)&255],'nivel '+n)}
+function enviarNivel(n){if(tipo==='domyos')return domNivel(n);ultimoNivel=n;const c=combos[ci],raw=Math.round(n*c.s);escribir(c.b===1&&raw<=255?[4,raw]:[4,raw&255,(raw>>8)&255],'nivel '+n)}
 function enviarSim(g){const gi=Math.round(g*100);escribir([0x11,0,0,gi&255,(gi>>8)&255,40,51],'pendiente '+fmt(g,1)+' %')}
 function onCP(e){
   const v=e.target.value;if(v.byteLength<3||v.getUint8(0)!==0x80)return;
@@ -288,8 +288,51 @@ function onBike(e){
   B.t=Date.now();
   if(nPaq<8){nPaq++;log('Datos bici: ['+[...new Uint8Array(v.buffer)].map(x=>x.toString(16).padStart(2,'0')).join(' ')+'] vel '+B.vel+' cad '+B.cad+' pot '+B.pot+' res '+B.res)}
 }
+/* Protocolo antiguo de Domyos (consolas E-Connected sin FTMS).
+   Bytes y posiciones tomados del proyecto libre QZ / qdomyos-zwift de Roberto Viola (GPL-3.0). */
+const DOM_S='49535343-fe7d-4ae5-8fa9-9fafd205e455',DOM_W='49535343-8841-43f4-a8d4-ecbe34729bb3',DOM_N='49535343-1e4d-4bd9-ba61-23c647249616';
+const H=s=>s.trim().split(/\s+/).map(x=>parseInt(x,16));
+const hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join(' ');
+let tipo=null,dw=null,ultPaq=null,incompleto=false,respuesta=false,domListo=false,domArrancada=false,ocupado=false;
+const ctl=()=>tipo==='domyos'?!!(dw&&domListo):!!cp;
+function domEscribir(bytes,txt){
+  if(!dw)return Promise.resolve();
+  const car=dw,b=new Uint8Array(bytes);
+  cola=cola.then(async()=>{if(txt)log('→ '+txt+'  ['+hex(b)+']');
+    for(let i=0;i<b.length;i+=20){const t=b.slice(i,i+20);await (car.properties.write&&car.writeValueWithResponse?car.writeValueWithResponse(t):car.writeValueWithoutResponse?car.writeValueWithoutResponse(t):car.writeValue(t))}
+  }).catch(e=>log('Error al escribir: '+e.message));
+  return cola;
+}
+const esperar=(fn,ms)=>new Promise(res=>{const t0=Date.now(),i=setInterval(()=>{if(fn()){clearInterval(i);res(true)}else if(Date.now()-t0>ms){clearInterval(i);res(false)}},50)});
+async function domPaso(bytes,txt){for(let k=0;k<4;k++){respuesta=false;await domEscribir(bytes,txt);if(await esperar(()=>respuesta,1500))return true}log('Sin respuesta a: '+txt);return false}
+async function domInit(){
+  const pasos=['f0 c8 01 b9','f0 c9 b9','f0 a3 93','f0 a4 94','f0 a5 95','f0 ab 9b','f0 c4 03 b7',
+    'f0 ad ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 01 ff ff ff 8b',
+    'f0 cb 02 00 08 ff ff ff ff ff ff ff ff ff ff ff ff ff 01 00 00 01 ff ff ff ff b6',
+    'f0 ad ff ff 00 05 ff ff ff ff ff ff ff 00 00 ff ff ff 01 ff ff ff 94'];
+  let i=0;for(const p of pasos){i++;await domPaso(H(p),'inicio '+i+'/'+pasos.length)}
+  domListo=true;log('Bici lista');
+}
+function domArrancar(){if(domArrancada||!dw)return;domArrancada=true;domPaso(H('f0 cb ff ff ff ff ff ff ff ff ff ff ff ff 01 00 14 01 ff ff ff ff ff ff ff ff bd'),'arrancar sesión')}
+function domNivel(n){
+  const w=H('f0 ad ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 01 ff ff ff 00');
+  w[10]=n;let s=0;for(let i=0;i<22;i++)s+=w[i];w[22]=s&255;
+  domEscribir(w,'nivel '+n);
+}
+function onDom(e){
+  const dv=e.target.value;let v=new Uint8Array(dv.buffer.slice(dv.byteOffset,dv.byteOffset+dv.byteLength));
+  if(v.length!==20)respuesta=true;
+  const cab=a=>a&&a.length===20&&a[0]===0xf0&&[0xbc,0xdb,0xdd].includes(a[1]);
+  if(cab(ultPaq)&&(v.length===6||v.length===7)){const j=new Uint8Array(20+v.length);j.set(ultPaq);j.set(v,20);v=j;incompleto=false}
+  ultPaq=v;
+  if(v.length!==26){if(cab(v))incompleto=true;return}
+  B.vel=((v[6]<<8)|v[7])/10;B.cad=v[9];B.res=Math.max(1,v[14]);B.hr=v[18]||null;
+  B.pot=B.cad>0?Math.round((10.39+1.45*(B.res-1))*Math.exp(0.028*B.cad)):0;B.t=Date.now();
+  if(nPaq<8){nPaq++;log('Datos bici: ['+hex(v)+'] vel '+B.vel+' cad '+B.cad+' res '+B.res)}
+}
+setInterval(()=>{if(tipo==='domyos'&&dw&&domListo&&!incompleto&&!ocupado){ocupado=true;domEscribir([0xf0,0xac,0x9c]).finally(()=>{ocupado=false})}},300);
 function nivelBici(){if(B.res==null)return null;return B.res>S.niveles+1?B.res/10:B.res}
-function desconectada(){cp=null;estado('','Bici desconectada');$('bConectar').textContent='Reconectar';msg('Se ha perdido la conexión con la bici. Pedalea y pulsa Reconectar.');log('Desconectada')}
+function desconectada(){cp=null;dw=null;domListo=false;domArrancada=false;estado('','Bici desconectada');$('bConectar').textContent='Reconectar';msg('Se ha perdido la conexión con la bici. Pedalea y pulsa Reconectar.');log('Desconectada')}
 async function conectar(){
   if(!navigator.bluetooth){msg('Este navegador no permite Bluetooth. Abre la página en Chrome para Android, desde una dirección https.');return}
   try{
@@ -299,10 +342,21 @@ async function conectar(){
     estado('busy','Conectando con '+(dev.name||'la bici')+'…');
     const srv=await dev.gatt.connect();
     try{const lista=await srv.getPrimaryServices();log('Servicios de la bici: '+lista.map(s=>s.uuid.slice(0,8)).join(', '))}catch(e){log('No se pudieron listar servicios: '+e.message)}
-    let sv;try{sv=await srv.getPrimaryService(0x1826)}catch(e){
-      let vieja=false;try{await srv.getPrimaryService('49535343-fe7d-4ae5-8fa9-9fafd205e455');vieja=true}catch(_){}
-      throw new Error(vieja?'esta bici usa el protocolo antiguo de Domyos, no FTMS (copia el diagnóstico a Claude)':'la bici no ofrece el servicio FTMS (0x1826)')}
-    log('Conectado a '+(dev.name||'bici'));
+    let sv=null;try{sv=await srv.getPrimaryService(0x1826)}catch(e){}
+    if(!sv){
+      let ds;try{ds=await srv.getPrimaryService(DOM_S)}catch(e){throw new Error('la bici no ofrece ni FTMS ni el protocolo de Domyos')}
+      tipo='domyos';log('Usando el protocolo antiguo de Domyos');
+      const dn=await ds.getCharacteristic(DOM_N);dn.oncharacteristicvaluechanged=onDom;await dn.startNotifications();
+      dw=await ds.getCharacteristic(DOM_W);domListo=false;domArrancada=false;incompleto=false;ultPaq=null;
+      S.niveles=15;nivelMin=1;S.llano=Math.min(S.llano,15);guardar();pintaAjustes();
+      estado('busy','Preparando la bici…');await domInit();
+      setTimeout(()=>{if(!nPaq)log('Aviso: 10 s sin recibir datos de la bici. ¿Estás pedaleando?')},10000);
+      estado('on','Conectada: '+(dev.name||'bici'));$('bConectar').textContent='Reconectar';forzarEnvio=true;
+      msg(R?'Bici conectada. Pedalea y pulsa Empezar.':'Bici conectada. Ahora carga una ruta.');
+      if(marcha)domArrancar();
+      return;
+    }
+    tipo='ftms';log('Conectado a '+(dev.name||'bici')+' (FTMS)');
     const ibd=await sv.getCharacteristic(0x2ad2);ibd.oncharacteristicvaluechanged=onBike;await ibd.startNotifications();
     try{const v=await (await sv.getCharacteristic(0x2ad6)).readValue(),rg={min:v.getInt16(0,true),max:v.getInt16(2,true),inc:v.getUint16(4,true)};
       log('Rango de resistencia que informa la bici: '+JSON.stringify(rg));
@@ -331,15 +385,16 @@ function objetivoNivel(g){return Math.max(nivelMin,Math.min(S.niveles,Math.round
 function velVirtual(P,g){const m=S.peso+10,th=Math.atan(g/100),F=m*9.81*(Math.sin(th)+0.005*Math.cos(th)),k=0.24,f=v=>P-F*v-k*v*v*v;
   if(f(25)>0)return 25;let lo=0,hi=25;for(let i=0;i<40;i++){const md=(lo+hi)/2;if(f(md)>0)lo=md;else hi=md}return lo}
 function controlar(g){
-  if(!cp||Date.now()-ultEnvio<1500)return;
-  if(S.modo==='nivel'){const n=objetivoNivel(g);if(n!==ultObj||forzarEnvio){enviarNivel(n);ultObj=n;ultEnvio=Date.now();forzarEnvio=false}}
+  if(!ctl()||Date.now()-ultEnvio<1500)return;
+  if(tipo==='domyos'&&B.res!=null&&B.res!==ultObj&&Date.now()-ultEnvio>3000)forzarEnvio=true;
+  if(S.modo==='nivel'||tipo==='domyos'){const n=objetivoNivel(g);if(n!==ultObj||forzarEnvio){enviarNivel(n);ultObj=n;ultEnvio=Date.now();forzarEnvio=false}}
   else{const gr=Math.round(Math.max(-20,Math.min(20,g*S.dif/100))*10)/10;if(gr!==ultObj||forzarEnvio){enviarSim(gr);ultObj=gr;ultEnvio=Date.now();forzarEnvio=false}}
 }
 $('bStart').addEventListener('click',()=>{
   if(!R){msg('Primero carga una ruta.');return}
   if(acabado)reiniciar();
   marcha=!marcha;$('bStart').textContent=marcha?'Pausa':'Seguir';
-  if(marcha){forzarEnvio=true;pedirPantalla();if(cp)escribir([7],'empezar');msg(cp?'¡En marcha!':'Sin bici conectada: la ruta no avanzará hasta que la conectes y pedalees.')}
+  if(marcha){forzarEnvio=true;pedirPantalla();if(tipo==='ftms'&&cp)escribir([7],'empezar');if(tipo==='domyos')domArrancar();msg(ctl()?'¡En marcha!':'Sin bici conectada: la ruta no avanzará hasta que la conectes y pedalees.')}
   else{liberarPantalla();msg('En pausa.')}
 });
 $('bReset').addEventListener('click',()=>{reiniciar();msg('Ruta reiniciada.')});
@@ -351,7 +406,7 @@ function tick(){
     vs+=(vt-vs)*Math.min(1,dt*0.7);if(vt===0&&vs<0.05)vs=0;
     pos+=vs*dt;tiempo+=dt;
     if(pos>=R.total){pos=R.total;marcha=false;acabado=true;$('bStart').textContent='Empezar';liberarPantalla();
-      msg('¡Ruta terminada! '+fmt(R.total/1000,1)+' km en '+hms(tiempo)+'.');if(cp)enviarNivel(nivelMin)}
+      msg('¡Ruta terminada! '+fmt(R.total/1000,1)+' km en '+hms(tiempo)+'.');if(ctl())enviarNivel(nivelMin)}
     else controlar(g);
   }
   pintar();
@@ -359,8 +414,9 @@ function tick(){
 function pintar(){
   const g=R?pendAt(pos):0,p=$('vPend'),nb=nivelBici();
   p.textContent=fmt(g,1);p.className='num'+(g>1?' up':g<-1?' down':'');
-  $('vRes').textContent=S.modo==='nivel'?(R?objetivoNivel(g):'–'):(nb!=null?Math.round(nb):'–');
-  $('vResRep').textContent=S.modo==='nivel'&&nb!=null?'· la bici marca '+Math.round(nb):'';
+  const mn=S.modo==='nivel'||tipo==='domyos';
+  $('vRes').textContent=mn?(R?objetivoNivel(g):'–'):(nb!=null?Math.round(nb):'–');
+  $('vResRep').textContent=mn&&nb!=null?'· la bici marca '+Math.round(nb):'';
   $('vVel').textContent=fmt(vs*3.6,1);
   $('vPot').textContent=B.pot!=null?B.pot:'–';
   $('vCad').textContent=B.cad!=null?Math.round(B.cad):'–';
