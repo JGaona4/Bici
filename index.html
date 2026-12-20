@@ -150,7 +150,7 @@ body[data-modo=plan] .fz{height:190px}
 <section class="cue solo-plan">
   <div class="nom" id="cNombre">–</div><div class="queda" id="cQueda">0:00</div>
   <div class="cnota" id="cNota"></div>
-  <div class="meta"><span class="cad" id="cCad" hidden></span><span id="cSig"></span><a id="cMusica" href="#" target="_blank" rel="noopener" hidden>Abrir música en Spotify</a></div>
+  <div class="meta"><span class="cad" id="cCad" hidden></span><span id="cSig"></span><span id="spSonando"></span><a id="cMusica" href="#" target="_blank" rel="noopener" hidden>Abrir música en Spotify</a></div>
 </section>
 
 <style>
@@ -202,6 +202,36 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 #log{font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--mute);white-space:pre-wrap;max-height:180px;overflow:auto;margin:0 0 12px}
 .nota{font-size:14px;color:var(--mute);margin-top:14px}
 </style>
+<style>
+.sp ol{margin:4px 0 10px;padding-left:20px;font-size:15px}
+.sp li{margin:4px 0}
+.sp code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px}
+.sp .form{margin:8px 0 12px}
+#spMsg{font-size:14px;color:var(--mute);min-height:1.2em;margin:4px 0 12px}
+</style>
+<details class="sp" id="dSpot">
+  <summary>Música con Spotify</summary>
+  <div id="spSetup">
+    <p class="resumen">La web pone tu música al empezar, la pausa contigo y cambia de lista entre bloques suaves y duros. Necesita Spotify Premium y una app gratuita tuya en Spotify (solo una vez):</p>
+    <ol>
+      <li>Entra en <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> con tu cuenta y pulsa <b>Create app</b>.</li>
+      <li>Nombre: <b>Ruta en casa</b>. En <b>Redirect URI</b> pon <code id="spRedir"></code> <button class="btn" id="bSpCopiar" type="button" style="min-height:36px;padding:0 10px">Copiar</button>. Marca <b>Web API</b> y guarda.</li>
+      <li>Copia el <b>Client ID</b> de la app y pégalo aquí:</li>
+    </ol>
+    <div class="form"><label>Client ID<input id="spCid" autocomplete="off" spellcheck="false" placeholder="32 letras y números"></label></div>
+    <button class="btn pri" id="bSpConectar" type="button">Conectar Spotify</button>
+  </div>
+  <div id="spListo" hidden>
+    <div class="form">
+      <label>Lista para calentar, llano y recuperar<select id="spSuave"></select></label>
+      <label>Lista para subidas y sprints<select id="spIntensa"></select></label>
+      <label class="chk"><input type="checkbox" id="spShuffle"> Orden aleatorio</label>
+    </div>
+    <div class="fila"><button class="btn" id="bSpProbar" type="button">Probar ahora</button><button class="btn" id="bSpPausa" type="button">Pausar</button><button class="btn" id="bSpSalir" type="button">Desconectar</button></div>
+    <p class="resumen" style="margin-top:10px">Antes de empezar, abre Spotify en el móvil y pon cualquier canción un segundo: así la web lo encuentra.</p>
+  </div>
+  <p id="spMsg" role="status"></p>
+</details>
 <details>
   <summary>Ajustes de dureza</summary>
   <div class="aj">
@@ -378,7 +408,7 @@ $('cNivel').addEventListener('change',()=>{SP.L=+$('cNivel').value;grabar('rutaS
 $('cMin').addEventListener('input',()=>{SP.min=+$('cMin').value;$('oMin').textContent=SP.min+' min';grabar('rutaSpin',SP);previas()});
 $('cSpot').addEventListener('change',()=>{const v=$('cSpot').value.trim();SP.spot=/^https:\/\/(open\.)?spotify\.com\//.test(v)||/^spotify:/.test(v)?v:'';if(v&&!SP.spot)msg('Pega un enlace que empiece por https://open.spotify.com/');grabar('rutaSpin',SP);pintaMusica()});
 $('bSpin').addEventListener('click',()=>{usarPlan('spin',{L:SP.L,min:SP.min});msg('Clase lista. Pedalea y pulsa Empezar.');window.scrollTo({top:$('actNombre').getBoundingClientRect().top+scrollY-12,behavior:'smooth'})});
-function pintaMusica(){const a=$('cMusica');if(SP.spot&&R&&R.kind==='spin'){a.href=SP.spot;a.hidden=false}else a.hidden=true}
+function pintaMusica(){const a=$('cMusica');if(SP.spot&&R&&R.kind==='spin'&&!tok){a.href=SP.spot;a.hidden=false}else a.hidden=true}
 
 /* ---------- planes por tiempo ---------- */
 function usarPlan(kind,p){
@@ -616,10 +646,10 @@ $('bStart').addEventListener('click',()=>{
   if(!R){msg('Primero elige una ruta, una sesión o una clase.');return}
   if(acabado)reiniciar();
   marcha=!marcha;$('bStart').textContent=marcha?'Pausa':'Seguir';
-  if(marcha){forzarEnvio=true;pedirPantalla();if(tipo==='ftms'&&cp)escribir([7],'empezar');if(tipo==='domyos')domArrancar();msg(ctl()?'¡En marcha!':'Sin bici conectada: la resistencia no cambiará hasta que la conectes.')}
-  else{liberarPantalla();msg('En pausa.')}
+  if(marcha){forzarEnvio=true;pedirPantalla();if(tipo==='ftms'&&cp)escribir([7],'empezar');if(tipo==='domyos')domArrancar();spPlay(grupoActual());msg(ctl()?'¡En marcha!':'Sin bici conectada: la resistencia no cambiará hasta que la conectes.')}
+  else{liberarPantalla();spPausa();msg('En pausa.')}
 });
-$('bReset').addEventListener('click',()=>{reiniciar();msg(R&&R.tipo==='plan'?'Vuelves al principio.':'Ruta reiniciada.')});
+$('bReset').addEventListener('click',()=>{reiniciar();spPausa();msg(R&&R.tipo==='plan'?'Vuelves al principio.':'Ruta reiniciada.')});
 function terminar(){
   marcha=false;acabado=true;$('bStart').textContent='Empezar';liberarPantalla();
   if(R.tipo==='ruta')msg('¡Ruta terminada! '+fmt(R.total/1000,1)+' km en '+hms(tiempo)+'.');
@@ -627,6 +657,7 @@ function terminar(){
     if(R.kind==='spin'){const L=R.params.L;progreso[L]=(progreso[L]||0)+1;grabar('spinProgreso',progreso);SP.L=null;
       const rec=recomendado();if(rec>L)msg('¡Clase completada! Ya puedes pasar al nivel '+rec+' ('+NIV[rec]+').')}}
   if(ctl())enviarNivel(nivelMin);
+  spPausa();
 }
 function tick(){
   const ahora=performance.now(),dt=Math.min(1,(ahora-ultimo)/1000);ultimo=ahora;
@@ -679,6 +710,108 @@ function pintar(){
 }
 setInterval(tick,250);
 
+/* ---------- Spotify ---------- */
+const SPO=Object.assign({cid:'',suave:'',intensa:'',shuffle:true},leer('rutaSpotify',{}));
+let tok=leer('rutaSpotifyTok',null),spGrupo=null,spUri=null,spCand=null,spDesde=0,spCambio=0,spUltSon=0;
+const redir=location.origin+location.pathname;
+const spMsg=t=>{$('spMsg').textContent=t};
+const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+$('spRedir').textContent=redir;$('spCid').value=SPO.cid;$('spShuffle').checked=SPO.shuffle;
+$('bSpCopiar').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(redir);spMsg('Dirección copiada.')}catch(e){spMsg('Cópiala a mano: '+redir)}});
+$('bSpConectar').addEventListener('click',async()=>{
+  const cid=$('spCid').value.trim();
+  if(!/^[0-9a-z]{32}$/i.test(cid)){spMsg('El Client ID son 32 letras y números: cópialo del panel de tu app en Spotify.');return}
+  if(!crypto.subtle){spMsg('Abre la web desde su dirección https para conectar Spotify.');return}
+  SPO.cid=cid;grabar('rutaSpotify',SPO);
+  const v=b64u(crypto.getRandomValues(new Uint8Array(48)));localStorage.setItem('spVer',v);
+  const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  const q=new URLSearchParams({response_type:'code',client_id:cid,redirect_uri:redir,code_challenge_method:'S256',code_challenge:ch,
+    scope:'user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative'});
+  location.href='https://accounts.spotify.com/authorize?'+q;
+});
+async function spToken(body){
+  const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){if(j.error==='invalid_grant'){tok=null;grabar('rutaSpotifyTok',null);spPintar()}throw new Error(j.error_description||j.error||'error '+r.status)}
+  tok={a:j.access_token,r:j.refresh_token||(tok&&tok.r),exp:Date.now()+((j.expires_in||3600)-60)*1000};grabar('rutaSpotifyTok',tok);
+}
+async function api(path,opt={}){
+  for(let k=0;k<2;k++){
+    if(!tok)throw Object.assign(new Error('Spotify no está conectado'),{status:0});
+    if(Date.now()>tok.exp)await spToken({grant_type:'refresh_token',refresh_token:tok.r,client_id:SPO.cid});
+    const r=await fetch('https://api.spotify.com/v1'+path,{...opt,headers:Object.assign({Authorization:'Bearer '+tok.a},opt.body?{'Content-Type':'application/json'}:{})});
+    if(r.status===401&&k===0){tok.exp=0;continue}
+    const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+    if(!r.ok){const e=new Error((j&&j.error&&j.error.message)||'error '+r.status);e.status=r.status;e.reason=j&&j.error&&j.error.reason;throw e}
+    return j;
+  }
+}
+function spErr(e){
+  if(e.status===403)spMsg(e.reason==='PREMIUM_REQUIRED'||/premium/i.test(e.message)?'Spotify solo deja controlar la música con una cuenta Premium.':'Spotify no lo permite: '+e.message+'. Revisa que tu cuenta esté en la app (User Management).');
+  else if(e.status===404)spMsg('No encuentro Spotify abierto. Ábrelo en el móvil, pon una canción un segundo y vuelve.');
+  else spMsg('Spotify: '+e.message);
+  log('Spotify: '+(e.status||'')+' '+e.message);
+}
+async function spVuelta(){
+  const u=new URL(location.href),code=u.searchParams.get('code'),err=u.searchParams.get('error');
+  if(!code&&!err)return;history.replaceState(null,'',redir);$('dSpot').open=true;
+  if(err){spMsg('No se ha dado permiso a Spotify ('+err+').');return}
+  try{await spToken({grant_type:'authorization_code',code,redirect_uri:redir,client_id:SPO.cid,code_verifier:localStorage.getItem('spVer')||''});localStorage.removeItem('spVer');spMsg('Spotify conectado. Elige tus listas.')}
+  catch(e){spMsg('No se ha podido conectar Spotify: '+e.message)}
+}
+async function spPintar(){
+  $('spSetup').hidden=!!tok;$('spListo').hidden=!tok;if(!tok)return;
+  try{
+    let items=[],url='/me/playlists?limit=50';
+    for(let p=0;p<4&&url;p++){const j=await api(url);items=items.concat(j.items||[]);url=j.next?j.next.replace('https://api.spotify.com/v1',''):null}
+    for(const id of ['spSuave','spIntensa']){
+      const sel=$(id);sel.textContent='';
+      const o0=document.createElement('option');o0.value='';o0.textContent=id==='spIntensa'?'La misma que la suave':'Elige una lista';sel.append(o0);
+      for(const it of items){if(!it||!it.uri)continue;const o=document.createElement('option');o.value=it.uri;o.textContent=it.name;sel.append(o)}
+      sel.value=id==='spSuave'?SPO.suave:SPO.intensa;
+    }
+    if(!items.length)spMsg('No veo listas en tu cuenta. Crea o sigue alguna en Spotify y recarga.');
+  }catch(e){spErr(e)}
+}
+$('spSuave').addEventListener('change',()=>{SPO.suave=$('spSuave').value;grabar('rutaSpotify',SPO)});
+$('spIntensa').addEventListener('change',()=>{SPO.intensa=$('spIntensa').value;grabar('rutaSpotify',SPO)});
+$('spShuffle').addEventListener('change',()=>{SPO.shuffle=$('spShuffle').checked;grabar('rutaSpotify',SPO)});
+$('bSpSalir').addEventListener('click',()=>{tok=null;grabar('rutaSpotifyTok',null);spMsg('Spotify desconectado.');spPintar()});
+$('bSpProbar').addEventListener('click',()=>{spUri=null;spPlay(grupoActual())});
+$('bSpPausa').addEventListener('click',()=>spPausa());
+function grupoActual(){
+  if(!R)return'suave';
+  if(R.tipo==='plan'){const s=segAt(tiempo);if(s.tp)return['sent','pie','sprint'].includes(s.tp)?'intensa':'suave';
+    const p=R.params;return s.nombre.startsWith('Escal')&&s.n>=(p.x+p.y)/2?'intensa':'suave'}
+  return nivelObjetivo()>=S.llano+3?'intensa':'suave';
+}
+async function spDispositivo(){const j=await api('/me/player/devices'),d=(j&&j.devices)||[];return d.find(x=>x.is_active)||d.find(x=>x.type==='Smartphone')||d[0]||null}
+async function spPlay(grupo){
+  if(!tok)return;const uri=(grupo==='intensa'&&SPO.intensa)||SPO.suave||SPO.intensa;
+  if(!uri){spMsg('Elige al menos una lista en "Música con Spotify".');return}
+  try{
+    const d=await spDispositivo();if(!d){spMsg('No encuentro Spotify abierto. Ábrelo en el móvil, pon una canción un segundo y pulsa Seguir.');return}
+    const q='?device_id='+encodeURIComponent(d.id);
+    if(uri===spUri)await api('/me/player/play'+q,{method:'PUT'});
+    else{await api('/me/player/play'+q,{method:'PUT',body:JSON.stringify({context_uri:uri})});spUri=uri;
+      if(SPO.shuffle)await api('/me/player/shuffle?state=true&device_id='+encodeURIComponent(d.id),{method:'PUT'}).catch(()=>{})}
+    spGrupo=grupo;spCambio=Date.now();spMsg('');spUltSon=0;
+  }catch(e){spErr(e)}
+}
+async function spPausa(){if(!tok)return;try{await api('/me/player/pause',{method:'PUT'})}catch(e){if(e.status!==404&&e.status!==403)spErr(e)}}
+setInterval(async()=>{
+  if(!tok||!marcha||!R)return;
+  const g=grupoActual();
+  if(SPO.intensa&&SPO.suave&&SPO.intensa!==SPO.suave&&g!==spGrupo){
+    if(g!==spCand){spCand=g;spDesde=Date.now()}
+    const espera=R.tipo==='plan'?2000:15000;
+    if(Date.now()-spDesde>espera&&Date.now()-spCambio>20000)spPlay(g);
+  }else spCand=null;
+  if(Date.now()-spUltSon>10000){spUltSon=Date.now();
+    try{const j=await api('/me/player/currently-playing');const it=j&&j.item;
+      $('spSonando').textContent=it?'♪ '+it.name+' · '+(it.artists||[]).map(a=>a.name).join(', '):''}catch(e){}}
+},1000);
+
 /* ---------- arranque ---------- */
 pintaSesion();
 try{const u=leer('rutaUltimo',null);
@@ -686,6 +819,7 @@ try{const u=leer('rutaUltimo',null);
   else if(u&&u.kind==='demo')demo();
   else{const t=localStorage.getItem('rutaGpx');if(t){leerGpx(t,localStorage.getItem('rutaNombre')||'Ruta');msg('Se ha cargado tu última ruta.')}}
 }catch(e){log('No se pudo recuperar la última actividad: '+e.message)}
+spVuelta().then(spPintar);
 if(!navigator.bluetooth)msg('Este navegador no permite Bluetooth: abre la página en Chrome para Android.');
 }
 </script>
