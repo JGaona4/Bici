@@ -16,6 +16,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#f3f2ee,#1b1f23);--card:light-dark(#fff,#252a30);--ink:light-dark(#16191c,#f4f4f2);--mute:light-dark(#5d646b,#9aa3ab);--line:light-dark(#dcdcd6,#343a41);--up:#ff5a36;--down:#2fb9b3;--flat:#8a9097}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
 .num{font-family:"Barlow Condensed",system-ui,sans-serif;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
 button,select,input{font:inherit;color:inherit}
@@ -186,6 +187,7 @@ body[data-modo=plan] .c.res{grid-column:1/-1}
 <p id="msg" role="status"></p>
 <section class="ctl">
   <button class="btn pri" id="bStart">Empezar</button>
+  <button class="btn" id="bGuardar" hidden>Guardar</button>
   <button class="btn" id="bReset">Reiniciar</button>
 </section>
 
@@ -209,6 +211,28 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 .sp .form{margin:8px 0 12px}
 #spMsg{font-size:14px;color:var(--mute);min-height:1.2em;margin:4px 0 12px}
 </style>
+<style>
+.hl{list-style:none;margin:8px 0;padding:0}
+.hl li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.hl input{width:22px;height:22px;margin-top:2px;accent-color:var(--up)}
+.hl b{display:block}
+.hl .st{font-size:14px;color:var(--mute)}
+.hl .x{min-height:36px;min-width:36px;border:1px solid var(--line);border-radius:10px;background:none;cursor:pointer;color:var(--mute)}
+.leg{list-style:none;margin:6px 0;padding:0;font-size:14px}
+.leg li{display:flex;gap:8px;align-items:baseline;padding:3px 0}
+.leg i{width:12px;height:12px;border-radius:3px;flex:none;align-self:center}
+.leg .d{color:var(--mute)}
+#fImp{position:absolute;width:1px;height:1px;opacity:0}
+</style>
+<details id="dHist">
+  <summary>Mis sesiones&nbsp;<span id="hCount" style="color:var(--mute);font-weight:400"></span></summary>
+  <p class="resumen">Cada sesión de más de 1 minuto se guarda en este móvil al terminar (o con el botón Guardar al pausar). Marca hasta 4 para compararlas.</p>
+  <div class="fila"><label class="pill">Comparar <select id="hMet" style="min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 8px"><option value="1">Potencia</option><option value="2">Cadencia</option><option value="3">Pulso</option><option value="4">Nivel</option></select></label></div>
+  <div class="prev" style="height:170px"><canvas id="cvH"></canvas></div>
+  <ul class="leg" id="hLeg"></ul>
+  <ul class="hl" id="hLista"></ul>
+  <div class="fila" style="margin:6px 0 12px"><button class="btn" id="bExp" type="button">Exportar copia</button><label class="btn" for="fImp">Importar copia</label><input type="file" id="fImp" accept=".json,application/json"></div>
+</details>
 <details class="sp" id="dSpot">
   <summary>Música con Spotify</summary>
   <div id="spSetup">
@@ -629,7 +653,7 @@ let pos=0,vs=0,tiempo=0,marcha=false,acabado=false,ultimo=performance.now(),ultE
 async function pedirPantalla(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
 function liberarPantalla(){try{if(wl)wl.release()}catch(e){}wl=null}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&marcha)pedirPantalla()});
-function reiniciar(){pos=0;vs=0;tiempo=0;marcha=false;acabado=false;ultObj=null;forzarEnvio=true;$('bStart').textContent='Empezar';liberarPantalla()}
+function reiniciar(){if(typeof nuevoRegistro==='function')nuevoRegistro();pos=0;vs=0;tiempo=0;marcha=false;acabado=false;ultObj=null;forzarEnvio=true;$('bStart').textContent='Empezar';liberarPantalla()}
 function objetivoNivel(g){return Math.max(nivelMin,Math.min(S.niveles,Math.round(S.llano+g*S.dif/100*S.porPct)))}
 function nivelObjetivo(){if(!R)return null;if(R.tipo==='ruta')return objetivoNivel(pendAt(pos));return Math.max(nivelMin,Math.min(S.niveles,segAt(tiempo).n))}
 function velVirtual(P,g){const m=S.peso+10,th=Math.atan(g/100),F=m*9.81*(Math.sin(th)+0.005*Math.cos(th)),k=0.24,f=v=>P-F*v-k*v*v*v;
@@ -651,6 +675,7 @@ $('bStart').addEventListener('click',()=>{
 });
 $('bReset').addEventListener('click',()=>{reiniciar();spPausa();msg(R&&R.tipo==='plan'?'Vuelves al principio.':'Ruta reiniciada.')});
 function terminar(){
+  acabado=true;const guardada=guardarSesion();
   marcha=false;acabado=true;$('bStart').textContent='Empezar';liberarPantalla();
   if(R.tipo==='ruta')msg('¡Ruta terminada! '+fmt(R.total/1000,1)+' km en '+hms(tiempo)+'.');
   else{msg('¡Terminado! '+hms(tiempo)+' y '+fmt(pos/1000,1)+' km.');
@@ -658,6 +683,7 @@ function terminar(){
       const rec=recomendado();if(rec>L)msg('¡Clase completada! Ya puedes pasar al nivel '+rec+' ('+NIV[rec]+').')}}
   if(ctl())enviarNivel(nivelMin);
   spPausa();
+  if(guardada)$('msg').textContent+=' Guardada en "Mis sesiones".';
 }
 function tick(){
   const ahora=performance.now(),dt=Math.min(1,(ahora-ultimo)/1000);ultimo=ahora;
@@ -665,7 +691,7 @@ function tick(){
     const ruta=R.tipo==='ruta',g=ruta?pendAt(pos):Math.max(-5,Math.min(15,(nivelObjetivo()-S.llano)/S.porPct)),vivo=Date.now()-B.t<3000;let vt=0;
     if(vivo)vt=S.vel==='virtual'&&B.pot!=null?velVirtual(Math.max(0,B.pot),g):B.vel/3.6;
     vs+=(vt-vs)*Math.min(1,dt*0.7);if(vt===0&&vs<0.05)vs=0;
-    pos+=vs*dt;tiempo+=dt;
+    pos+=vs*dt;tiempo+=dt;registrar(dt);
     if(ruta&&pos>=R.total){pos=R.total;terminar()}
     else if(!ruta&&tiempo>=R.total){tiempo=R.total;terminar()}
     else controlar();
@@ -812,6 +838,91 @@ setInterval(async()=>{
       $('spSonando').textContent=it?'♪ '+it.name+' · '+(it.artists||[]).map(a=>a.name).join(', '):''}catch(e){}}
 },1000);
 
+/* ---------- historial de sesiones ---------- */
+let A=null;
+function nuevoRegistro(){A={m:[],sig:5,wPot:0,tPot:0,maxPot:0,wCad:0,tCad:0,wHr:0,tHr:0,maxHr:0,kj:0,zOk:0,zTot:0,wNiv:0,guardada:false}}
+nuevoRegistro();
+function registrar(dt){
+  if(!A||!R)return;const vivo=Date.now()-B.t<3000,n=nivelObjetivo()||0;A.wNiv+=n*dt;
+  if(vivo){const p=Math.max(0,B.pot||0);A.kj+=p*dt/1000;A.wPot+=p*dt;A.tPot+=dt;A.maxPot=Math.max(A.maxPot,p);
+    if(B.cad>0){A.wCad+=B.cad*dt;A.tCad+=dt}
+    if(B.hr>0){A.wHr+=B.hr*dt;A.tHr+=dt;A.maxHr=Math.max(A.maxHr,B.hr)}
+    if(R.tipo==='plan'){const s=segAt(tiempo);if(s.cad){A.zTot+=dt;if(B.cad>=s.cad[0]&&B.cad<=s.cad[1])A.zOk+=dt}}}
+  if(tiempo>=A.sig){A.sig+=5;A.m.push([Math.round(tiempo),vivo?Math.round(Math.max(0,B.pot||0)):0,vivo&&B.cad>0?Math.round(B.cad):0,vivo&&B.hr>0?B.hr:0,n])}
+}
+const HIST=leer('rutaHistorial',[]);
+let hSel=null;
+function guardarSesion(){
+  if(!A||A.guardada||!R||tiempo<60)return;
+  const r={id:Date.now(),fecha:new Date().toISOString(),nombre:R.nombre,kind:R.tipo==='ruta'?'ruta':R.kind,dur:Math.round(tiempo),km:+(pos/1000).toFixed(2),
+    potMed:A.tPot?Math.round(A.wPot/A.tPot):null,potMax:Math.round(A.maxPot)||null,cadMed:A.tCad?Math.round(A.wCad/A.tCad):null,
+    hrMed:A.tHr?Math.round(A.wHr/A.tHr):null,hrMax:A.maxHr||null,kcal:Math.round(A.kj),zona:A.zTot>30?Math.round(A.zOk/A.zTot*100):null,
+    nivMed:+(A.wNiv/tiempo).toFixed(1),completa:acabado,m:A.m};
+  HIST.unshift(r);if(HIST.length>200)HIST.length=200;grabar('rutaHistorial',HIST);A.guardada=true;
+  hSel=[r.id];const prev=HIST.find(x=>x.id!==r.id&&x.nombre===r.nombre);if(prev)hSel.push(prev.id);
+  pintaHist();$('bGuardar').hidden=true;
+  return r;
+}
+const fFecha=s=>{const d=new Date(s);return d.toLocaleDateString('es-ES',{day:'numeric',month:'short'})+' · '+d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})};
+const COLS=['#ff5a36','#2fb9b3','#e8c547','#8f7aa8'];
+function pintaHist(){
+  $('hCount').textContent=HIST.length?'('+HIST.length+')':'';
+  if(!hSel){const f=HIST[0];hSel=f?[f.id]:[];const p=f&&HIST.find(x=>x.id!==f.id&&x.nombre===f.nombre);if(p)hSel.push(p.id)}
+  hSel=hSel.filter(id=>HIST.some(x=>x.id===id));
+  const ul=$('hLista');ul.textContent='';
+  if(!HIST.length){const li=document.createElement('li');li.style.display='block';li.className='st';li.textContent='Aún no hay sesiones guardadas. Termina una clase o pulsa Guardar al pausar.';ul.append(li)}
+  for(const r of HIST){
+    const li=document.createElement('li'),ck=document.createElement('input'),tx=document.createElement('div'),bx=document.createElement('button');
+    ck.type='checkbox';ck.checked=hSel.includes(r.id);ck.setAttribute('aria-label','Comparar');
+    ck.addEventListener('change',()=>{if(ck.checked){if(hSel.length>=4){ck.checked=false;return}hSel.push(r.id)}else hSel=hSel.filter(i=>i!==r.id);dibujaHist()});
+    const b=document.createElement('b');b.textContent=r.nombre;const st=document.createElement('div');st.className='st';
+    st.textContent=fFecha(r.fecha)+' · '+hms(r.dur)+' · '+fmt(r.km,1)+' km'+(r.potMed!=null?' · '+r.potMed+' W':'')+(r.cadMed!=null?' · '+r.cadMed+' rpm':'')+(r.hrMed?' · '+r.hrMed+' ppm':'')+(r.zona!=null?' · en cadencia '+r.zona+' %':'')+' · '+r.kcal+' kcal'+(r.completa?'':' · sin acabar');
+    tx.append(b,st);bx.className='x';bx.type='button';bx.textContent='✕';bx.setAttribute('aria-label','Borrar sesión');
+    bx.addEventListener('click',()=>{if(bx.dataset.ok){const i=HIST.indexOf(r);if(i>=0)HIST.splice(i,1);grabar('rutaHistorial',HIST);pintaHist()}else{bx.dataset.ok=1;bx.textContent='¿Borrar?';setTimeout(()=>{delete bx.dataset.ok;bx.textContent='✕'},3000)}});
+    li.append(ck,tx,bx);ul.append(li);
+  }
+  dibujaHist();
+}
+function dibujaHist(){
+  const cv=$('cvH'),W=cv.clientWidth,H=cv.clientHeight,rr=devicePixelRatio||1,k=+$('hMet').value,uni=['','W','rpm','ppm','nivel'][k];
+  const sel=hSel.map(id=>HIST.find(x=>x.id===id)).filter(Boolean);
+  const leg=$('hLeg');leg.textContent='';
+  const base=sel[sel.length-1];
+  sel.forEach((r,i)=>{const li=document.createElement('li'),c=document.createElement('i'),t=document.createElement('span'),d=document.createElement('span');
+    c.style.background=COLS[i];const key=['','potMed','cadMed','hrMed','nivMed'][k],v=r[key];
+    t.textContent=fFecha(r.fecha)+' · '+(v!=null?fmt(v,k===4?1:0)+' '+uni+' de media':'sin datos');
+    if(base&&r!==base&&v!=null&&base[key]!=null){const df=v-base[key];d.className='d';d.textContent=(df>=0?'+':'')+fmt(df,k===4?1:0)+' '+uni+' frente a la del '+new Date(base.fecha).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}
+    li.append(c,t,d);leg.append(li)});
+  if(!W||!H)return;
+  if(cv.width!==Math.round(W*rr)||cv.height!==Math.round(H*rr)){cv.width=Math.round(W*rr);cv.height=Math.round(H*rr)}
+  const c=cv.getContext('2d');c.setTransform(rr,0,0,rr,0,0);c.clearRect(0,0,W,H);if(!sel.length)return;
+  const tmax=Math.max(...sel.map(r=>r.dur)),vmax=Math.max(1,...sel.flatMap(r=>r.m.map(p=>p[k])))*1.1,top=8,bot=H-20,osc=esOscuro();
+  c.strokeStyle=osc?'#343a41':'#e3e2dc';c.lineWidth=1;for(const q of [.25,.5,.75,1]){const y=Math.round(bot-(bot-top)*q)+.5;c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke()}
+  sel.forEach((r,i)=>{if(!r.m.length)return;c.strokeStyle=COLS[i];c.lineWidth=2;c.lineJoin='round';c.beginPath();
+    let prev=null;r.m.forEach((p,j)=>{const sl=r.m.slice(Math.max(0,j-2),j+3),sm=k===4?p[k]:sl.reduce((a,q)=>a+q[k],0)/sl.length,x=p[0]/tmax*W,y=bot-(sm/vmax)*(bot-top);if(j)c.lineTo(x,y);else c.moveTo(x,y)});c.stroke()});
+  c.fillStyle=osc?'#9aa3ab':'#5d646b';c.font='12px Barlow, system-ui, sans-serif';c.textBaseline='bottom';
+  c.textAlign='left';c.fillText('0:00',0,H-2);c.textAlign='right';c.fillText(hms(tmax),W,H-2);
+  c.textAlign='left';c.textBaseline='top';c.fillText(Math.round(vmax)+' '+uni,4,top);
+}
+$('hMet').addEventListener('change',dibujaHist);
+$('dHist').addEventListener('toggle',dibujaHist);
+new ResizeObserver(()=>dibujaHist()).observe($('cvH').parentElement);
+$('bGuardar').addEventListener('click',()=>{const r=guardarSesion();if(r){msg('Sesión guardada en "Mis sesiones".');$('dHist').open=true}});
+$('bExp').addEventListener('click',()=>{
+  const blob=new Blob([JSON.stringify(HIST)],{type:'application/json'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download='sesiones-bici-'+new Date().toLocaleDateString('sv-SE')+'.json';document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+});
+$('fImp').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const arr=JSON.parse(await f.text());if(!Array.isArray(arr))throw new Error('formato');let n=0;
+    for(const r of arr){if(r&&r.id&&r.fecha&&Array.isArray(r.m)&&!HIST.some(x=>x.id===r.id)){HIST.push({id:+r.id,fecha:String(r.fecha),nombre:String(r.nombre||'Sesión'),kind:String(r.kind||''),dur:+r.dur||0,km:+r.km||0,potMed:r.potMed!=null?+r.potMed:null,potMax:r.potMax!=null?+r.potMax:null,cadMed:r.cadMed!=null?+r.cadMed:null,hrMed:r.hrMed!=null?+r.hrMed:null,hrMax:r.hrMax!=null?+r.hrMax:null,kcal:+r.kcal||0,zona:r.zona!=null?+r.zona:null,nivMed:+r.nivMed||0,completa:!!r.completa,m:r.m.map(p=>p.map(Number))});n++}}
+    HIST.sort((a,b)=>b.id-a.id);grabar('rutaHistorial',HIST);pintaHist();msg(n+' sesiones importadas.')}
+  catch(err){msg('No se ha podido leer la copia de sesiones.')}
+  e.target.value='';
+});
+setInterval(()=>{$('bGuardar').hidden=!(R&&!marcha&&!acabado&&tiempo>=60&&A&&!A.guardada)},500);
+
 /* ---------- arranque ---------- */
 pintaSesion();
 try{const u=leer('rutaUltimo',null);
@@ -820,6 +931,7 @@ try{const u=leer('rutaUltimo',null);
   else{const t=localStorage.getItem('rutaGpx');if(t){leerGpx(t,localStorage.getItem('rutaNombre')||'Ruta');msg('Se ha cargado tu última ruta.')}}
 }catch(e){log('No se pudo recuperar la última actividad: '+e.message)}
 spVuelta().then(spPintar);
+pintaHist();
 if(!navigator.bluetooth)msg('Este navegador no permite Bluetooth: abre la página en Chrome para Android.');
 }
 </script>
