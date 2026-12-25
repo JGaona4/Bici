@@ -73,6 +73,7 @@ body[data-modo=plan] .solo-ruta,body[data-modo=ruta] .solo-plan,body[data-modo=v
   <button role="tab" data-p="pSesion" aria-selected="false">Sesión a medida</button>
   <button role="tab" data-p="pSpin" aria-selected="false">Spinning</button>
   <button role="tab" data-p="pVideo" aria-selected="false">Vídeo</button>
+  <button role="tab" data-p="pJuego" aria-selected="false">Juego</button>
 </div>
 
 <section class="px" id="pRuta">
@@ -131,6 +132,18 @@ body[data-modo=plan] .solo-ruta,body[data-modo=ruta] .solo-plan,body[data-modo=v
   <button class="btn pri" id="bVideo">Usar este vídeo</button>
 </section>
 
+<section class="px" id="pJuego" hidden>
+  <p class="resumen" style="margin-top:0">Safari en bici: la ruta GPX cargada se convierte en un juego. Tu velocidad pedaleando mueve al ciclista, la resistencia sigue las cuestas reales y un animal te persigue. Cada cierto tramo te hace una pregunta: si aciertas vas más rápido 15 s (y más si contestas en menos de 5 s); si fallas, el animal acelera. Tres aciertos seguidos dan un escudo.</p>
+  <div class="form">
+    <label>Dificultad de las preguntas<select id="gDif"><option value="1">1 · Fácil</option><option value="2">2 · Media</option><option value="3">3 · Difícil</option><option value="4">4 · Experto</option></select></label>
+    <label>Velocidad del perseguidor (km/h en llano)<input type="number" id="gVel" min="8" max="45" inputmode="numeric"></label>
+    <label>Una pregunta cada (metros)<input type="number" id="gCada" min="150" max="3000" step="50" inputmode="numeric"></label>
+  </div>
+  <p class="resumen" style="margin-top:10px">Usa la ruta de la pestaña Ruta GPX (si no hay, la de prueba). Cada 2 km cambias de país.</p>
+  <button class="btn pri" id="bJugar">Jugar con la ruta cargada</button>
+</section>
+
+
 
 <style>
 .vista{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:10px}
@@ -149,6 +162,36 @@ body[data-modo=plan] .solo-ruta,body[data-modo=ruta] .solo-plan,body[data-modo=v
 body:not([data-video="1"]) .solo-video{display:none!important}
 body[data-video="1"] #map{height:min(26vh,220px)}
 </style>
+<style>
+.jbox{margin-bottom:10px}
+.jwrap{position:relative;height:min(56vh,440px);border-radius:16px;overflow:hidden;background:#87b867}
+.jwrap canvas{position:absolute;inset:0;width:100%;height:100%}
+.jhud{position:absolute;top:8px;left:10px;right:10px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;font-weight:700;font-size:14px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none}
+.jmeter{flex-basis:100%;height:10px;border-radius:6px;background:rgba(0,0,0,.35);overflow:hidden;border:1.5px solid rgba(255,255,255,.7)}
+.jmeter i{display:block;height:100%;width:50%;background:linear-gradient(90deg,#e53935,#fdd835,#43a047)}
+.jban{position:absolute;top:30%;left:0;right:0;text-align:center;font:700 clamp(20px,5vw,30px)/1.15 "Barlow Condensed",sans-serif;color:#fff;text-shadow:0 2px 0 #b71c1c,0 0 10px #000;padding:0 12px;opacity:0;pointer-events:none}
+.jban.on{animation:jban 2.6s ease-out}
+@keyframes jban{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.05)}80%{opacity:1;transform:none}100%{opacity:0}}
+.jq{position:absolute;left:8px;right:8px;bottom:8px;background:#fffbea;color:#2b2112;border-radius:16px;padding:12px;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+.jwho{font-weight:700;font-size:14px;color:#8a6a2a}
+.jqt{font-weight:700;font-size:17px;margin:4px 0 8px}
+.jops{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.jop{min-height:50px;border-radius:12px;border:2px solid #d9c9a3;background:#fff;color:#2b2112;font:600 15px Barlow,sans-serif;padding:4px 6px;cursor:pointer}
+.jop.ok{background:#43a047;border-color:#2e7d32;color:#fff}.jop.ko{background:#e53935;border-color:#b71c1c;color:#fff}
+.jtb{height:6px;background:#eee2c2;border-radius:4px;overflow:hidden;margin-top:8px}.jtb i{display:block;height:100%;background:#ff8f00;width:100%}
+#jRes{font-weight:700;font-size:14px;min-height:1.2em;margin-top:6px}
+body:not([data-juego="1"]) .solo-juego{display:none!important}
+body[data-juego="1"] .vista,body[data-juego="1"] .vbox{display:none!important}
+@media (prefers-reduced-motion:reduce){.jban.on{animation:none;opacity:1}}
+</style>
+<section class="jbox solo-juego">
+  <div class="jwrap"><canvas id="cvJ"></canvas>
+    <div class="jhud"><span id="jPais"></span><span id="jGap"></span><div class="jmeter"><i id="jMet"></i></div></div>
+    <div class="jban" id="jBan"></div>
+    <div class="jq" id="jq" hidden><div class="jwho" id="jWho"></div><div class="jqt" id="jQt"></div><div class="jops" id="jOps"></div><div class="jtb"><i id="jTb"></i></div><div id="jRes"></div></div>
+  </div>
+  <div class="fila" style="margin-top:8px"><button class="btn" id="bJsalir" type="button">Salir del juego</button><span class="resumen" id="jStats" style="margin:0"></span></div>
+</section>
 <section class="vbox solo-video">
   <div class="vframe"><div id="ytBox"></div><video id="vEl" playsinline muted preload="auto" hidden></video></div>
   <div class="fila vctl"><button class="btn" id="bMute" type="button">Activar sonido</button><button class="btn" id="bVmenos" type="button">Vídeo −5 s</button><button class="btn" id="bVmas" type="button">Vídeo +5 s</button><span class="resumen" id="vInfo" style="margin:0"></span></div>
@@ -364,7 +407,7 @@ function preparar(nombre,raw){
   for(let i=0;i<n;i++){if(i)asc[i]=asc[i-1]+Math.max(0,e[i]-e[i-1]);mn=Math.min(mn,e[i]);mx=Math.max(mx,e[i])}
   let conHora=pts.every(p=>isFinite(p[4]))&&pts[pts.length-1][4]>pts[0][4];
   if(conHora){const t0=pts[0][4];let mxT=0;for(const p of pts){p[4]=Math.max(mxT,(p[4]-t0)/1000);mxT=p[4]}}else pts.forEach(p=>p[4]=0);
-  quitarVideo();
+  quitarVideo();if(G)salirJuego();
   R={tipo:'ruta',nombre,pts,total:d,ele:e,asc,min:mn,max:mx,sinAlt,conHora};
   $('rNombre').textContent=nombre;
   $('rDatos').textContent=fmt(d/1000,1)+' km · +'+Math.round(asc[n-1])+' m'+(sinAlt?' · el GPX no trae altitud: será todo llano':' · de '+Math.round(mn)+' a '+Math.round(mx)+' m');
@@ -489,7 +532,7 @@ function pintaMusica(){const a=$('cMusica');if(SP.spot&&R&&R.kind==='spin'&&!tok
 
 /* ---------- planes por tiempo ---------- */
 function usarPlan(kind,p){
-  quitarVideo();
+  quitarVideo();salirJuego();
   const segs=kind==='spin'?genSpin(p.L,p.min):genSesion(p),total=segs[segs.length-1].b;
   const nombre=kind==='spin'?'Spinning · '+NIV[p.L]+' · '+p.min+' min':'Sesión de '+p.min+' min · niveles '+p.x+' a '+p.y;
   R={tipo:'plan',kind,params:p,nombre,segs,total};grabar('rutaUltimo',{kind,p});reiniciar();setModo();
@@ -737,6 +780,7 @@ function terminar(){
       const rec=recomendado();if(rec>L)msg('¡Clase completada! Ya puedes pasar al nivel '+rec+' ('+NIV[rec]+').')}}
   if(ctl())enviarNivel(nivelMin);
   spPausa();
+  if(G)$('msg').textContent+=' Juego: '+G.ok+' aciertos, '+G.ko+' fallos, te pillaron '+G.pill+' veces.';
   if(guardada)$('msg').textContent+=' Guardada en "Mis sesiones".';
 }
 function tick(){
@@ -745,7 +789,7 @@ function tick(){
     const ruta=R.tipo!=='plan',g=ruta?pendAt(pos):Math.max(-5,Math.min(15,(nivelObjetivo()-S.llano)/S.porPct)),vivo=Date.now()-B.t<3000;let vt=0;
     if(vivo)vt=S.vel==='virtual'&&B.pot!=null?velVirtual(Math.max(0,B.pot),g):B.vel/3.6;
     vs+=(vt-vs)*Math.min(1,dt*0.7);if(vt===0&&vs<0.05)vs=0;
-    pos+=vs*dt;tiempo+=dt;registrar(dt);
+    pos+=vs*dt*jMult();tiempo+=dt;registrar(dt);juegoTick(dt);
     if(ruta&&pos>=R.total){pos=R.total;terminar()}
     else if(!ruta&&tiempo>=R.total){tiempo=R.total;terminar()}
     else controlar();
@@ -912,7 +956,7 @@ function cargarYT(cb){
 }
 function quitarVideo(){if(!V)return;try{if(yt)yt.pauseVideo()}catch(e){}$('vEl').pause();V=null;document.body.dataset.video=''}
 function usarVideo(o){
-  quitarVideo();
+  quitarVideo();salirJuego();
   const conGpx=VS.gpx&&R&&R.tipo==='ruta';
   if(VS.gpx&&!conGpx)msg('No hay ruta GPX cargada: el vídeo irá según tu velocidad.');
   V={src:o.src,id:o.id||null,dur:0,gpx:conGpx,listo:false,nombre:o.src==='yt'?'Vídeo de YouTube':(vFile?vFile.name.replace(/\.[^.]+$/,''):'Vídeo')};
@@ -972,6 +1016,301 @@ const ajustar=s=>{VS.off+=s;$('vOff').value=VS.off;grabar('rutaVideo',VS);if(V&&
 $('bVmenos').addEventListener('click',()=>ajustar(5));
 $('bVmas').addEventListener('click',()=>ajustar(-5));
 
+/* ---------- dibujos de animales (de Safari Run) ---------- */
+const ANI=(()=>{
+const EYE=(x,y,r=2.2,c='#6b3f1d')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><circle cx="${x+r*.35}" cy="${y-r*.35}" r="${r*.38}" fill="#fff"/>`;
+const leg=(x,top,w,col,hoof)=>`<path d="M${x-w},${top} Q${x-w-1.5},${(top+112)/2} ${x-w*.65},111 L${x+w*.65},111 Q${x+w+1},${(top+112)/2} ${x+w},${top} Z" fill="${col}"/>`+(hoof?`<ellipse cx="${x}" cy="111" rx="${w*.8}" ry="2" fill="${hoof}"/>`:'');
+const fur=(x0,y0,w,h,n,col)=>{let o='';for(let i=0;i<n;i++){const x=x0+((i*37)%w),y=y0+((i*23)%h);o+=`<path d="M${x},${y} q3,-3 6,-1.5" fill="none" stroke="${col}" stroke-width="1" opacity=".55"/>`;}return o;};
+const svg=(w,h,inner)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w*3}" height="${h*3}">${inner}</svg>`;
+const P={};
+P.gorila=()=>svg(160,120,`<path d="M40,70 Q30,95 36,112 L50,112 Q52,95 58,82 Z" fill="#1d1d21"/><path d="M86,60 Q96,80 92,112 L82,112 Q84,88 76,72 Z" fill="#1d1d21"/>
+<path d="M35,74 Q28,40 70,32 Q100,27 112,44 Q118,60 108,72 Q80,86 35,74 Z" fill="#2e2e33"/><path d="M45,52 Q70,34 104,40 Q90,44 70,46 Q55,50 45,60 Z" fill="#45454c"/><path d="M44,68 Q50,60 62,58" fill="none" stroke="#9a9aa2" stroke-width="3" opacity=".35"/>${fur(40,38,70,30,26,'#56565e')}
+<path d="M98,52 Q120,68 117,112 L104,112 Q103,86 88,70 Z" fill="#2e2e33"/><path d="M104,58 Q114,70 114,104" fill="none" stroke="#45454c" stroke-width="3" opacity=".8"/>
+<path d="M105,40 Q106,21 123,23 Q139,27 137,44 Q135,57 122,59 Q109,57 105,40 Z" fill="#2e2e33"/><path d="M123,35 Q139,35 139,46 Q137,57 124,57 Q117,47 123,35 Z" fill="#5c504b"/>
+<path d="M120,36 Q130,30 140,38" fill="none" stroke="#1a1a1d" stroke-width="4" stroke-linecap="round"/>${EYE(130,42,2)}<ellipse cx="136" cy="48" rx="2" ry="1.4" fill="#2a2220"/><path d="M128,53 Q133,55 137,53" fill="none" stroke="#2a2220" stroke-width="1.4" stroke-linecap="round"/>
+<circle cx="113" cy="43" r="3" fill="#1d1d21"/><ellipse cx="110" cy="112" rx="8" ry="3" fill="#1d1d21"/><ellipse cx="87" cy="112" rx="7" ry="3" fill="#1d1d21"/><ellipse cx="43" cy="112" rx="8" ry="3" fill="#1d1d21"/>`);
+P.leon=()=>{const strands=(cx,cy,r,n)=>{let o='';for(let i=0;i<n;i++){const a=i/n*6.283;o+=`<path d="M${(cx+Math.cos(a)*r*.55).toFixed(1)},${(cy+Math.sin(a)*r*.55).toFixed(1)} Q${(cx+Math.cos(a+.1)*r*.8).toFixed(1)},${(cy+Math.sin(a+.1)*r*.8).toFixed(1)} ${(cx+Math.cos(a+.25)*r*.95).toFixed(1)},${(cy+Math.sin(a+.25)*r*.95).toFixed(1)}" fill="none" stroke="#5e300e" stroke-width="1.6" opacity=".7"/>`;}return o;};
+ return svg(160,120,`<path d="M32,68 Q14,58 10,74" fill="none" stroke="#c98f37" stroke-width="4" stroke-linecap="round"/><circle cx="10" cy="76" r="5" fill="#7c4316"/>
+<path d="M38,74 Q28,94 32,112 L43,112 Q45,95 52,84 Z" fill="#9e6d22"/><path d="M92,76 Q99,94 97,112 L87,112 Q88,96 84,82 Z" fill="#9e6d22"/>
+<path d="M30,72 Q31,52 60,50 Q95,47 108,58 Q115,70 104,80 Q70,89 36,85 Q26,81 30,72 Z" fill="#c98f37"/><path d="M38,80 Q70,86 104,78 Q100,84 70,87 Q46,87 38,80 Z" fill="#9e6d22" opacity=".6"/><path d="M40,58 Q70,50 100,56" fill="none" stroke="#e6b45c" stroke-width="3" opacity=".6"/>
+<path d="M46,76 Q40,96 46,112 L58,112 Q58,96 63,84 Z" fill="#c98f37"/><path d="M100,70 Q115,90 112,112 L100,112 Q100,94 91,82 Z" fill="#c98f37"/>
+<path d="M99,58 Q93,44 102,34 Q104,22 117,22 Q127,15 137,23 Q150,25 149,38 Q156,50 147,59 Q146,73 132,75 Q121,81 111,73 Q99,71 99,58 Z" fill="#7c4316"/>${strands(124,48,28,22)}
+<path d="M117,40 Q133,34 142,45 Q147,56 139,63 Q128,67 120,61 Q113,51 117,40 Z" fill="#d8a24c"/><circle cx="121" cy="37" r="4.5" fill="#d8a24c"/><circle cx="121" cy="37" r="2" fill="#3e1f10" opacity=".5"/>
+<ellipse cx="139" cy="57" rx="6.5" ry="5" fill="#efd6a6"/><path d="M141,49 L147,50 L144,54 Z" fill="#3e1f10"/>${EYE(132,46,2,'#7a4a12')}<path d="M128,43 Q132,41 136,43" fill="none" stroke="#151515" stroke-width="1.4" stroke-linecap="round"/><path d="M134,61 Q139,64 144,60" fill="none" stroke="#3e1f10" stroke-width="1.4" stroke-linecap="round"/>`);};
+P.bufalo=()=>svg(160,120,`<path d="M30,62 Q18,70 20,88" fill="none" stroke="#2b2624" stroke-width="3" stroke-linecap="round"/><path d="M18,86 l3,8 l3,-7 Z" fill="#1a1614"/>
+${leg(44,78,6,'#1d1917','#0d0b0a')}${leg(92,80,6,'#1d1917','#0d0b0a')}
+<path d="M28,64 Q30,40 64,38 Q98,36 108,50 Q114,66 104,82 Q70,92 38,86 Q24,80 28,64 Z" fill="#2f2926"/><path d="M40,50 Q70,38 102,46 Q80,48 60,52 Q48,56 40,60 Z" fill="#4a413c"/>${fur(36,46,68,34,22,'#5a4f49')}
+${leg(54,80,7,'#2f2926','#0d0b0a')}${leg(100,80,7,'#2f2926','#0d0b0a')}
+<path d="M100,52 Q112,50 124,58 Q136,66 136,78 Q134,90 122,90 Q110,88 104,78 Q98,66 100,52 Z" fill="#2f2926"/><ellipse cx="130" cy="84" rx="8" ry="6" fill="#3d3532"/><ellipse cx="134" cy="83" rx="1.6" ry="1.2" fill="#0d0b0a"/>
+<path d="M98,58 Q104,44 120,46 Q136,48 140,62 Q142,70 134,70 Q134,60 124,56 Q112,52 104,60 Z" fill="#c9bfae"/><path d="M104,54 Q118,48 132,54" fill="none" stroke="#e6ddd0" stroke-width="2" opacity=".7"/>
+${EYE(122,68,2)}<path d="M106,66 q-8,-2 -10,4 q6,2 10,-1 Z" fill="#1d1917"/>`);
+P.rino=()=>svg(160,120,`<path d="M26,62 Q16,66 18,80" fill="none" stroke="#7d7d7b" stroke-width="3" stroke-linecap="round"/>
+${leg(42,80,7,'#6e6e6c','#4a4a48')}${leg(90,82,7,'#6e6e6c','#4a4a48')}
+<path d="M24,66 Q26,40 62,38 Q96,36 108,48 Q116,62 106,82 Q72,94 36,88 Q22,82 24,66 Z" fill="#8c8c89"/><path d="M36,50 Q64,38 100,44 Q80,48 60,52 Q46,56 36,62 Z" fill="#a8a8a5"/><path d="M40,70 Q42,60 52,56" fill="none" stroke="#757572" stroke-width="2" opacity=".7"/><path d="M84,56 Q90,66 88,80" fill="none" stroke="#757572" stroke-width="2" opacity=".6"/>
+${leg(54,82,8,'#8c8c89','#4a4a48')}${leg(98,82,8,'#8c8c89','#4a4a48')}
+<path d="M100,54 Q114,52 126,60 Q144,70 150,82 Q148,92 136,92 Q118,92 108,84 Q98,72 100,54 Z" fill="#8c8c89"/><path d="M110,58 Q124,60 136,70" fill="none" stroke="#a8a8a5" stroke-width="3" opacity=".7"/>
+<path d="M136,74 Q144,58 148,46 Q150,62 146,78 Z" fill="#cfc6b6"/><path d="M124,68 Q128,58 132,54 Q133,64 130,70 Z" fill="#cfc6b6"/>
+<path d="M108,52 Q106,42 112,40 Q114,48 112,54 Z" fill="#7d7d7b"/>${EYE(122,70,1.8)}<path d="M140,88 Q146,88 149,84" fill="none" stroke="#4a4a48" stroke-width="1.4"/>`);
+P.elefante=()=>svg(160,120,`<path d="M28,56 Q18,62 20,78" fill="none" stroke="#7f8185" stroke-width="2.5" stroke-linecap="round"/>
+${leg(42,74,9,'#6f7175','#5b5d61')}${leg(90,74,9,'#6f7175','#5b5d61')}
+<path d="M26,58 Q26,26 66,24 Q102,24 110,44 Q114,66 104,80 Q70,90 38,84 Q24,76 26,58 Z" fill="#8c8e91"/><path d="M38,40 Q66,26 100,34 Q80,36 60,40 Q46,46 38,52 Z" fill="#a4a6a9"/><path d="M44,70 Q60,76 90,74" fill="none" stroke="#76787c" stroke-width="2" opacity=".7"/>
+${leg(54,74,10,'#8c8e91','#5b5d61')}${leg(100,74,10,'#8c8e91','#5b5d61')}
+<path d="M102,30 Q122,22 132,36 Q138,48 134,60 Q140,76 140,96 Q140,106 134,106 Q130,100 132,90 Q130,74 120,68 Q104,64 100,50 Z" fill="#8c8e91"/>
+<path d="M98,32 Q84,30 84,48 Q84,66 98,70 Q108,66 110,50 Q110,36 98,32 Z" fill="#7b7d81"/><path d="M92,40 Q90,52 96,62" fill="none" stroke="#9a9ca0" stroke-width="2" opacity=".7"/>
+<path d="M128,62 Q140,66 146,60 Q144,68 134,70 Z" fill="#f1ebdd"/>${EYE(122,42,1.9)}<path d="M134,74 l3,0 M135,82 l3,0 M136,90 l3,0" stroke="#76787c" stroke-width="1.2"/>`);
+P.hipo=()=>svg(160,120,`${leg(36,90,8,'#5f525b','#4a3f47')}${leg(88,92,8,'#5f525b','#4a3f47')}
+<path d="M18,80 Q18,52 60,48 Q100,46 112,62 Q118,80 108,96 Q70,104 30,100 Q16,94 18,80 Z" fill="#7d6f78"/><path d="M30,62 Q60,48 104,56 Q80,58 58,62 Q42,66 30,74 Z" fill="#978892"/><path d="M30,96 Q70,102 106,94" fill="none" stroke="#c99aa7" stroke-width="3" opacity=".5"/>
+${leg(50,92,9,'#7d6f78','#4a3f47')}${leg(98,92,9,'#7d6f78','#4a3f47')}
+<path d="M102,58 Q118,50 132,58 Q150,62 152,78 Q152,94 136,96 Q116,98 106,88 Q98,74 102,58 Z" fill="#7d6f78"/><path d="M136,64 Q152,66 152,80 Q150,92 136,94 Q128,80 136,64 Z" fill="#9b8a95"/>
+<circle cx="112" cy="54" r="4" fill="#6a5d66"/><circle cx="124" cy="54" r="4.5" fill="#7d6f78"/>${EYE(125,55,1.8)}<ellipse cx="146" cy="68" rx="2" ry="1.3" fill="#3a3037"/>
+<path d="M132,88 Q142,92 150,88" fill="none" stroke="#c97b8f" stroke-width="2" stroke-linecap="round"/><path d="M114,64 Q118,72 116,80" fill="none" stroke="#978892" stroke-width="2" opacity=".7"/>`);
+P.cebra=()=>{const st=[38,46,54,62,70,78,86,94].map((x,i)=>`<path d="M${x},38 Q${x+4},58 ${x-2},84" fill="none" stroke="#1b1b1b" stroke-width="${i%2?3.2:4}"/>`).join('');
+ return svg(160,120,`<path d="M30,52 Q20,58 22,72" fill="none" stroke="#e8e8e8" stroke-width="2.5"/><path d="M20,70 l2,8 l3,-7 Z" fill="#1b1b1b"/>
+${leg(40,66,4,'#d8d8d8','#1b1b1b')}${leg(86,66,4,'#d8d8d8','#1b1b1b')}
+<path d="M40,66 l0,20 M86,66 l0,20" stroke="#1b1b1b" stroke-width="2.5" stroke-dasharray="3 4" opacity=".8"/>
+<clipPath id="zb"><path d="M28,58 Q30,40 62,40 Q90,40 100,48 Q106,60 100,72 Q70,80 36,76 Q26,70 28,58 Z"/></clipPath>
+<path d="M28,58 Q30,40 62,40 Q90,40 100,48 Q106,60 100,72 Q70,80 36,76 Q26,70 28,58 Z" fill="#f4f4f2"/><g clip-path="url(#zb)">${st}</g>
+${leg(50,68,4.5,'#f0f0ee','#1b1b1b')}${leg(96,68,4.5,'#f0f0ee','#1b1b1b')}<path d="M50,72 l0,26 M96,72 l0,26" stroke="#1b1b1b" stroke-width="3" stroke-dasharray="3 4"/>
+<clipPath id="zn"><path d="M92,52 Q104,28 118,20 Q126,18 128,24 Q122,40 108,62 Z"/></clipPath>
+<path d="M92,52 Q104,28 118,20 Q126,18 128,24 Q122,40 108,62 Z" fill="#f4f4f2"/><g clip-path="url(#zn)">${[96,102,108,114,120].map(y=>`<path d="M90,${y-60} L132,${y-50}" stroke="#1b1b1b" stroke-width="3.5"/>`).join('')}</g>
+<path d="M94,46 Q104,24 116,16" fill="none" stroke="#1b1b1b" stroke-width="4" stroke-dasharray="3 2"/>
+<path d="M116,16 Q130,14 142,28 Q148,36 144,42 Q138,44 130,38 Q120,32 114,24 Z" fill="#f4f4f2"/><path d="M140,34 Q148,36 144,42 Q138,44 134,40 Z" fill="#1b1b1b"/>
+<path d="M120,20 L132,30 M124,18 L136,30" stroke="#1b1b1b" stroke-width="2.5"/><path d="M116,16 l-2,-8 l6,5 Z" fill="#f4f4f2"/>${EYE(130,26,1.8,'#2a1a10')}`);};
+P.jirafa=()=>{const sp=[[44,58],[58,54],[72,58],[50,68],[66,68],[82,62],[106,40],[114,28],[100,50]].map(([x,y],i)=>`<path d="M${x-5},${y-4} l7,-2 l5,4 l-1,7 l-7,2 l-5,-4 Z" fill="#8a4f1d" transform="rotate(${i*23} ${x} ${y})"/>`).join('');
+ return svg(160,120,`<path d="M30,56 Q24,64 26,76" fill="none" stroke="#c88a3a" stroke-width="2"/><path d="M24,74 l2,8 l3,-7 Z" fill="#3a2410"/>
+${leg(42,66,3.5,'#c88a3a','#3a2410')}${leg(78,66,3.5,'#c88a3a','#3a2410')}
+<path d="M32,60 Q34,46 58,46 Q84,44 92,54 Q96,66 88,72 Q64,78 40,74 Q30,70 32,60 Z" fill="#e7b45a"/>
+<path d="M84,52 Q100,30 116,12 Q120,10 124,14 Q112,36 96,62 Z" fill="#e7b45a"/><path d="M86,50 Q100,30 114,14" fill="none" stroke="#8a4f1d" stroke-width="2.5" stroke-dasharray="2 2"/>${sp}
+${leg(50,68,4,'#e7b45a','#3a2410')}${leg(86,66,4,'#e7b45a','#3a2410')}
+<path d="M114,10 Q126,6 138,14 Q144,20 140,24 Q132,26 124,22 Q116,18 114,10 Z" fill="#e7b45a"/><ellipse cx="139" cy="20" rx="4" ry="3.2" fill="#d19c46"/>
+<path d="M118,8 l-1,-7 M122,7 l1,-7" stroke="#8a4f1d" stroke-width="2" stroke-linecap="round"/><circle cx="117" cy="1.5" r="1.6" fill="#3a2410"/><circle cx="123" cy="0.5" r="1.6" fill="#3a2410"/>
+<path d="M114,12 q-6,0 -6,4 q4,1 7,-2 Z" fill="#d19c46"/>${EYE(128,14,1.7,'#2a1a10')}`);};
+P.dromedario=()=>svg(160,120,`<path d="M28,56 Q20,64 22,78" fill="none" stroke="#a98450" stroke-width="2.5"/>
+${leg(40,68,4,'#a98450','#6a5030')}${leg(82,68,4,'#a98450','#6a5030')}
+<path d="M28,60 Q30,46 46,44 Q54,22 68,22 Q80,24 84,44 Q96,46 100,56 Q102,68 92,74 Q64,80 38,76 Q26,72 28,60 Z" fill="#c8a06a"/><path d="M50,40 Q58,26 70,26 Q66,32 60,38 Z" fill="#dcb987"/>${fur(36,46,56,24,16,'#a98450')}
+${leg(50,70,4.5,'#c8a06a','#6a5030')}${leg(90,70,4.5,'#c8a06a','#6a5030')}<ellipse cx="50" cy="86" rx="5" ry="3" fill="#a98450"/><ellipse cx="90" cy="86" rx="5" ry="3" fill="#a98450"/>
+<path d="M92,56 Q104,58 108,46 Q112,30 122,30 Q138,32 144,42 Q146,50 138,50 Q126,46 120,48 Q118,60 112,68 Q102,72 92,66 Z" fill="#c8a06a"/>
+<ellipse cx="142" cy="46" rx="5" ry="4" fill="#b28c58"/><path d="M124,32 l-2,-5 l5,3 Z" fill="#a98450"/>${EYE(132,38,1.8,'#2a1a10')}<path d="M128,36 Q132,34 136,36" fill="none" stroke="#5a4020" stroke-width="1.2"/>`);
+const cat=(base,shade,belly,spots)=>svg(160,120,`<path d="M30,62 Q12,66 8,52 Q6,44 12,42" fill="none" stroke="${base}" stroke-width="4" stroke-linecap="round"/><path d="M12,42 q-2,-4 2,-6" stroke="#1b1b1b" stroke-width="4" stroke-linecap="round"/>
+${leg(40,70,3.6,shade,'#3a2a18')}${leg(88,70,3.6,shade,'#3a2a18')}
+<path d="M28,66 Q30,52 56,52 Q90,50 104,56 Q110,64 102,72 Q70,80 38,76 Q26,74 28,66 Z" fill="${base}"/><path d="M38,74 Q70,80 100,72 Q96,78 70,80 Q46,80 38,74 Z" fill="${belly}"/>${spots}
+${leg(50,72,4,base,'#3a2a18')}${leg(98,70,4,base,'#3a2a18')}
+<path d="M100,56 Q106,44 118,44 Q132,44 136,54 Q138,64 128,66 Q114,68 106,64 Z" fill="${base}"/><circle cx="110" cy="45" r="3.5" fill="${shade}"/><circle cx="110" cy="45" r="1.5" fill="#1b1b1b"/>
+<ellipse cx="132" cy="60" rx="5" ry="4" fill="${belly}"/><path d="M134,54 l4,1 l-2,3 Z" fill="#2a1a10"/>${EYE(124,52,2,'#8a5a12')}`);
+P.guepardo=()=>{const d=[[40,60],[48,56],[56,62],[64,56],[72,62],[80,56],[88,62],[96,58],[44,68],[60,68],[76,68],[92,66],[112,50],[118,56]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.8" fill="#2a1a10"/>`).join('');
+ return cat('#e3b056','#c4923c','#f3dca8',d).replace('</svg>','<path d="M125,55 Q127,60 130,62" fill="none" stroke="#1b1b1b" stroke-width="1.6"/></svg>');};
+P.leopardo=()=>{const r=[[40,60],[50,56],[60,62],[70,56],[80,62],[90,57],[46,68],[62,68],[78,68],[94,66],[114,52]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#c98a3a" stroke="#2a1a10" stroke-width="1.4" stroke-dasharray="3 1.5"/>`).join('');
+ return cat('#dba556','#b98538','#f0d6a0',r);};
+P.cocodrilo=()=>{const sc=[30,40,50,60,70,80,90,100].map(x=>`<path d="M${x},84 l4,-6 l4,6 Z" fill="#3a5229"/>`).join('');
+ return svg(160,120,`<path d="M110,100 q4,8 12,10 M50,100 q-4,8 -12,10" stroke="#3f5a2e" stroke-width="6" stroke-linecap="round"/>
+<path d="M4,96 Q20,90 40,86 Q70,80 100,84 Q120,86 128,88 L156,92 Q158,98 152,100 L128,102 Q100,106 60,104 Q30,102 4,96 Z" fill="#4f6b3a"/><path d="M20,92 Q60,84 104,88 Q70,90 40,94 Z" fill="#6b8a4f"/>${sc}
+<path d="M30,102 Q70,108 120,102" fill="none" stroke="#b9c48a" stroke-width="3" opacity=".6"/>
+<path d="M80,100 q-2,8 -10,10 M120,100 q2,8 10,10" stroke="#4f6b3a" stroke-width="6" stroke-linecap="round"/>
+<circle cx="120" cy="84" r="4.5" fill="#4f6b3a"/>${EYE(121,83,2,'#c9a227')}<path d="M128,98 l3,-3 l3,3 l3,-3 l3,3 l3,-3 l3,3 l3,-3" fill="none" stroke="#f4f1e0" stroke-width="1.5"/><circle cx="152" cy="92" r="1.2" fill="#22301a"/>`);};
+P.escorpion=()=>svg(160,120,`${[0,1,2,3].map(i=>`<path d="M${60+i*10},100 q-6,6 -10,12 M${60+i*10},100 q6,6 8,12" fill="none" stroke="#5a3d22" stroke-width="2"/>`).join('')}
+<path d="M40,98 Q34,86 30,70 Q26,48 40,34 Q54,24 66,34 Q70,40 64,44 Q58,36 48,42 Q40,52 44,70 Q48,86 56,96 Z" fill="#7a5530"/>
+<path d="M66,34 Q72,30 70,24 Q74,32 70,38 Z" fill="#3a2614"/>${[[42,80],[38,64],[40,50],[50,40]].map(([x,y])=>`<ellipse cx="${x}" cy="${y}" rx="6" ry="5" fill="#8d6438"/>`).join('')}
+<path d="M46,96 Q60,86 90,88 Q112,90 118,96 Q114,104 90,104 Q60,104 46,96 Z" fill="#8d6438"/><path d="M56,92 Q80,86 110,92" fill="none" stroke="#a87c4a" stroke-width="2.5" opacity=".7"/>${[62,72,82,92,102].map(x=>`<path d="M${x},89 l0,13" stroke="#6d4b28" stroke-width="1.2"/>`).join('')}
+<path d="M114,94 Q126,86 134,80" fill="none" stroke="#7a5530" stroke-width="4" stroke-linecap="round"/><path d="M130,72 Q146,70 150,80 Q144,84 136,82 Q142,78 134,78 Q130,80 130,72 Z" fill="#8d6438"/>
+<path d="M114,98 Q124,102 132,104" fill="none" stroke="#7a5530" stroke-width="4" stroke-linecap="round"/><path d="M130,98 Q146,96 150,106 Q144,110 136,108 Q142,104 134,104 Q130,106 130,98 Z" fill="#8d6438"/>
+${EYE(114,92,1.6,'#1b1b1b')}`);
+return P;})();
+const ANI_MAP={'🦍':'gorila','🦁':'leon','🐃':'bufalo','🦏':'rino','🐘':'elefante','🦛':'hipo','🦓':'cebra','🦒':'jirafa','🐫':'dromedario','🐆':'guepardo','🐊':'cocodrilo','🦂':'escorpion'};
+/* ---------- preguntas y países (de Safari Run) ---------- */
+const QA=[[
+["¿Cuál es el animal terrestre más grande del mundo?",["Elefante africano","Rinoceronte blanco","Hipopótamo","Jirafa"]],
+["¿En qué continente vive el gorila de montaña?",["África","Asia","Sudamérica","Oceanía"]],
+["¿Cómo se llama un grupo de leones?",["Manada","Piara","Bandada","Cardumen"]],
+["¿Cuál es el desierto más grande de África?",["Sáhara","Kalahari","Namib","Gobi"]],
+["¿Cuál es el río más largo de África?",["Nilo","Congo","Níger","Zambeze"]],
+["¿Cuál es la montaña más alta de África?",["Kilimanjaro","Monte Kenia","Atlas","Rwenzori"]],
+["¿Qué usan los elefantes para beber agua?",["La trompa","Los colmillos","Las orejas","Solo la boca"]],
+["¿Cuál es el animal más rápido de la sabana?",["Guepardo","León","Cebra","Hipopótamo"]],
+["¿Cuál es el animal más alto del mundo?",["Jirafa","Elefante","Avestruz","Camello"]],
+["¿Qué come principalmente un gorila?",["Plantas","Carne","Peces","Solo insectos"]],
+["¿Qué océano baña la costa este de África?",["Índico","Atlántico","Pacífico","Ártico"]],
+["¿Cuál es el ave más grande del mundo, que vive en África?",["Avestruz","Águila","Flamenco","Marabú"]],
+["¿Qué animal africano tiene rayas blancas y negras?",["Cebra","Hiena","Ñu","Impala"]],
+["¿Qué animal africano es famoso por su 'risa'?",["Hiena","León","Cebra","Jirafa"]],
+["¿Qué gran ave africana no puede volar pero corre muy rápido?",["Avestruz","Flamenco","Águila","Cigüeña"]],
+["¿Qué país africano está justo al sur de España?",["Marruecos","Argelia","Túnez","Mauritania"]]
+],[
+["¿Qué significa 'Jambo' en suajili?",["Hola","Adiós","Gracias","Amigo"]],
+["¿Cómo se dice 'gracias' en suajili?",["Asante","Jambo","Hakuna","Karibu"]],
+["¿Qué significa 'safari' en suajili?",["Viaje","Animal","Sabana","Aventura salvaje"]],
+["¿Qué lago es el más grande de África?",["Lago Victoria","Lago Tanganica","Lago Malawi","Lago Chad"]],
+["¿Qué cataratas comparten Zambia y Zimbabue?",["Cataratas Victoria","Cataratas del Niágara","Cataratas de Iguazú","Cataratas Murchison"]],
+["¿Cuál es el país más poblado de África?",["Nigeria","Egipto","Etiopía","Sudáfrica"]],
+["¿Cuál es el país más grande de África por superficie?",["Argelia","R. D. del Congo","Sudán","Libia"]],
+["¿Qué animales protagonizan la gran migración del Serengeti?",["Ñus y cebras","Elefantes","Flamencos","Gorilas"]],
+["¿Qué canal une el Mediterráneo con el mar Rojo?",["Canal de Suez","Canal de Panamá","Canal de Corinto","Canal de Kiel"]],
+["¿Cuál es la isla más grande de África?",["Madagascar","Zanzíbar","Tenerife","Mauricio"]],
+["¿Qué almacena realmente la joroba de un dromedario?",["Grasa","Agua","Aire","Músculo"]],
+["¿Qué insecto africano transmite la enfermedad del sueño?",["Mosca tse-tse","Mosquito tigre","Abeja africana","Langosta"]],
+["¿Cuál es la capital de Senegal?",["Dakar","Bamako","Conakri","Abiyán"]],
+["¿Cuál es la capital de Ghana?",["Accra","Kumasi","Lomé","Abiyán"]]
+],[
+["¿Cuántos países hay en África?",["54","48","61","39"]],
+["¿Cuál es la capital de Etiopía?",["Adís Abeba","Asmara","Jartum","Yibuti"]],
+["¿Qué estrecho separa África de Europa?",["Gibraltar","Bósforo","Ormuz","Magallanes"]],
+["¿Cuál es el lago más profundo de África?",["Tanganica","Victoria","Malawi","Chad"]],
+["¿En qué país está Tombuctú?",["Malí","Níger","Mauritania","Chad"]],
+["¿Cuál es la capital de Marruecos?",["Rabat","Casablanca","Marrakech","Fez"]],
+["¿Qué río forma las cataratas Victoria?",["Zambeze","Limpopo","Orange","Congo"]],
+["¿Qué país africano tiene más pirámides?",["Sudán","Egipto","Libia","Etiopía"]],
+["¿Cuál es el único país africano con el español como idioma oficial?",["Guinea Ecuatorial","Marruecos","Angola","Cabo Verde"]],
+["¿En qué país se encontró el fósil 'Lucy'?",["Etiopía","Kenia","Tanzania","Sudáfrica"]],
+["¿Cuál es la capital de Angola?",["Luanda","Maputo","Lusaka","Huambo"]],
+["¿Cuál es la capital de Zimbabue?",["Harare","Bulawayo","Lusaka","Gaborone"]]
+],[
+["¿Cuál es la capital de Burkina Faso?",["Uagadugú","Bamako","Niamey","Lomé"]],
+["¿Cuál es la capital de Nigeria?",["Abuja","Lagos","Ibadán","Kano"]],
+["¿Cuál es la capital de Madagascar?",["Antananarivo","Toamasina","Moroni","Port Louis"]],
+["¿Cuál es la capital de Ruanda?",["Kigali","Buyumbura","Kampala","Goma"]],
+["¿Qué moneda se usa en Sudáfrica?",["Rand","Chelín","Kwacha","Naira"]],
+["¿En qué país están las ruinas de Cartago?",["Túnez","Libia","Argelia","Egipto"]],
+["¿Qué idioma es oficial en Mozambique?",["Portugués","Francés","Inglés","Suajili"]],
+["¿Cuál es el río más caudaloso de África?",["Congo","Nilo","Níger","Zambeze"]],
+["¿Cuál es el pico más alto de la cordillera del Atlas?",["Toubkal","Kilimanjaro","Ras Dashen","Monte Camerún"]],
+["¿Qué país africano es el mayor productor de cacao del mundo?",["Costa de Marfil","Ghana","Nigeria","Camerún"]],
+["¿Cuál es la capital de Malí?",["Bamako","Tombuctú","Niamey","Dakar"]],
+["¿Qué moneda se usa en Marruecos?",["Dírham","Dinar","Libra","Rial"]]
+]];
+const PAISES=[
+{n:'Uganda',f:'🇺🇬',sky:['#4f9a5f','#cfe8c0'],far:'#2e6b34',mid:'#1f4d23',ground:'#6b4a2f',g2:'#553a24',tree:'palm',ch:[['🦍','gorila de montaña'],['🐃','búfalo cafre'],['🦁','león trepador']],
+ q:[["¿Cuál es la capital de Uganda?",["Kampala","Entebbe","Jinja","Gulu"]],["¿Qué ave aparece en la bandera de Uganda?",["Grulla coronada","Águila pescadora","Flamenco","Marabú"]],["¿Qué río nace en el lago Victoria, junto a Jinja?",["Nilo Blanco","Congo","Zambeze","Níger"]]]},
+{n:'Kenia',f:'🇰🇪',sky:['#ffb74d','#ffe0b2'],far:'#c58b4a',mid:'#a1743c',ground:'#d9a85b',g2:'#c49248',tree:'acacia',ch:[['🦁','león'],['🐆','guepardo'],['🦏','rinoceronte negro']],
+ q:[["¿Cuál es la capital de Kenia?",["Nairobi","Mombasa","Kisumu","Nakuru"]],["¿Qué reserva de Kenia es la continuación del Serengeti?",["Masái Mara","Amboseli","Tsavo","Samburu"]],["¿Qué atleta keniano bajó de 2 horas en maratón en 2019?",["Eliud Kipchoge","Haile Gebrselassie","Mo Farah","Usain Bolt"]]]},
+{n:'Tanzania',f:'🇹🇿',sky:['#ff9e5e','#ffe3c4'],far:'#8d6e8f',mid:'#a0784a',ground:'#d4a35a',g2:'#bb8c48',tree:'acacia',ch:[['🐘','elefante'],['🦛','hipopótamo'],['🦓','cebra']],
+ q:[["¿Cuál es la capital oficial de Tanzania?",["Dodoma","Dar es-Salam","Arusha","Zanzíbar"]],["¿Qué isla de Tanzania es famosa por sus especias?",["Zanzíbar","Madagascar","Mauricio","Pemba"]],["¿Qué cráter tanzano es famoso por su enorme fauna?",["Ngorongoro","Kilauea","Etna","Krakatoa"]]]},
+{n:'Botsuana',f:'🇧🇼',sky:['#7ec8e3','#e0f4f8'],far:'#7a9a6a',mid:'#5f7f4f',ground:'#c9b27a',g2:'#b39b64',tree:'baobab',ch:[['🐘','elefante del Okavango'],['🐊','cocodrilo'],['🐆','leopardo']],
+ q:[["¿Cuál es la capital de Botsuana?",["Gaborone","Maun","Windhoek","Harare"]],["¿Qué famoso delta interior está en Botsuana?",["Delta del Okavango","Delta del Nilo","Delta del Níger","Delta del Zambeze"]],["¿Qué desierto ocupa gran parte de Botsuana?",["Kalahari","Sáhara","Namib","Danakil"]]]},
+{n:'Sudáfrica',f:'🇿🇦',sky:['#64b5f6','#e3f2fd'],far:'#6d7f8f',mid:'#7b8f4a',ground:'#b8a06a',g2:'#a08a58',tree:'bush',ch:[['🦏','rinoceronte blanco'],['🐃','búfalo'],['🦒','jirafa']],
+ q:[["¿Cuántas capitales tiene Sudáfrica?",["3","1","2","4"]],["¿Qué ciudad sudafricana está a los pies de la Montaña de la Mesa?",["Ciudad del Cabo","Johannesburgo","Durban","Pretoria"]],["¿Quién fue el primer presidente negro de Sudáfrica?",["Nelson Mandela","Desmond Tutu","Jacob Zuma","Thabo Mbeki"]]]},
+{n:'Egipto',f:'🇪🇬',sky:['#ffcc80','#fff3e0'],far:'#d7b26f',mid:'#c9a35c',ground:'#e6c785',g2:'#d4b26c',tree:'palm',ch:[['🐊','cocodrilo del Nilo'],['🐫','dromedario'],['🦂','escorpión']],
+ q:[["¿Cuál es la capital de Egipto?",["El Cairo","Alejandría","Luxor","Guiza"]],["¿Dónde está la Gran Pirámide de Keops?",["Guiza","Luxor","Asuán","Saqqara"]],["¿Qué piedra permitió descifrar los jeroglíficos egipcios?",["Piedra Rosetta","Piedra de Palermo","Piedra del Sol","Estela de Merneptah"]]]}
+];
+/* ---------- modo juego: Safari en bici ---------- */
+const JS=Object.assign({dif:1,vel:20,cada:400},leer('rutaJuego',{}));
+$('gDif').value=JS.dif;$('gVel').value=JS.vel;$('gCada').value=JS.cada;
+function leerJS(){JS.dif=Math.max(1,Math.min(4,+$('gDif').value||1));JS.vel=Math.max(8,Math.min(45,+$('gVel').value||20));JS.cada=Math.max(150,Math.min(3000,+$('gCada').value||400));grabar('rutaJuego',JS)}
+['gDif','gVel','gCada'].forEach(id=>$(id).addEventListener('change',leerJS));
+let G=null;const IMG={};
+function imgAni(e){const n=ANI_MAP[e];if(!n||!ANI[n])return null;if(!IMG[n]){const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(ANI[n]());IMG[n]=im}return IMG[n]}
+const pais=()=>PAISES[Math.floor(pos/2000)%PAISES.length];
+const perseguidor=()=>{const p=pais();return p.ch[Math.floor(pos/2000/PAISES.length)%p.ch.length]};
+function usarJuego(){
+  leerJS();
+  if(!R||R.tipo!=='ruta'){demo();msg('No había ruta GPX: juegas con la ruta de prueba.')}
+  quitarVideo();
+  G={gap:150,sigQ:200,q:null,ok:0,ko:0,pill:0,racha:0,escudo:false,boost:0,boostX:1,lento:0,rapido:0,duerme:0,pais:-1,usadas:new Set(),t0:0};
+  document.body.dataset.juego='1';reiniciar();PAISES.forEach(p=>p.ch.forEach(c=>imgAni(c[0])));
+  $('actNombre').textContent='Safari en bici · '+R.nombre;
+  if(!$('pJuego').hidden)window.scrollTo({top:document.querySelector('.jbox').getBoundingClientRect().top+scrollY-8,behavior:'smooth'});
+  if(!rafJ)rafJ=requestAnimationFrame(dibujaJuego);
+  msg('¡Que no te pillen! Pedalea y pulsa Empezar.');
+}
+function salirJuego(){if(!G)return;G=null;document.body.dataset.juego='';$('jq').hidden=true;setModo()}
+$('bJugar').addEventListener('click',usarJuego);
+$('bJsalir').addEventListener('click',()=>{salirJuego();msg('Has salido del juego. La ruta sigue cargada.')});
+const jMult=()=>G&&Date.now()<G.boost?G.boostX:1;
+function banner(t){const b=$('jBan');b.textContent=t;b.classList.remove('on');void b.offsetWidth;b.classList.add('on')}
+function velAnimal(){
+  const now=Date.now();if(now<G.duerme)return 0;
+  const g=pendAt(pos);let v=JS.vel/3.6*Math.max(.45,Math.min(1.4,1-g*.06));
+  if(now<G.lento)v*=.82;if(now<G.rapido)v*=1.18;return v;
+}
+function juegoTick(dt){
+  if(!G)return;
+  const vJug=vs*jMult();G.gap=Math.min(500,G.gap+(vJug-velAnimal())*dt);
+  const ip=Math.floor(pos/2000)%PAISES.length;
+  if(ip!==G.pais){G.pais=ip;const p=PAISES[ip],c=perseguidor();banner(p.f+' '+p.n+' · te persigue un '+c[1])}
+  if(G.gap<=0){
+    if(G.escudo){G.escudo=false;G.gap=40;banner('🛡️ ¡El escudo te ha salvado!')}
+    else{G.pill++;G.gap=70;G.duerme=Date.now()+5000;banner('😱 ¡Te ha pillado el '+perseguidor()[1]+'! Escapa…')}
+  }
+  if(!G.q&&pos>=G.sigQ){G.sigQ=pos+JS.cada;pregunta()}
+  if(G.q&&Date.now()>G.q.fin&&!G.q.resp)responder(-1);
+}
+function pregunta(){
+  const p=pais(),pool=QA[JS.dif-1].concat(p.q);let cand=pool.filter(q=>!G.usadas.has(q[0]));if(!cand.length){G.usadas.clear();cand=pool}
+  const q=cand[Math.floor(Math.random()*cand.length)];G.usadas.add(q[0]);
+  const ops=q[1].map((t,i)=>({t,ok:i===0})).sort(()=>Math.random()-.5);
+  G.q={ops,ini:Date.now(),fin:Date.now()+15000,resp:false};
+  $('jWho').textContent=perseguidor()[0]+' El '+perseguidor()[1]+' pregunta:';$('jQt').textContent=q[0];$('jRes').textContent='';
+  const box=$('jOps');box.textContent='';
+  ops.forEach((o,i)=>{const b=document.createElement('button');b.className='jop';b.textContent=o.t;b.addEventListener('click',()=>responder(i));box.append(b)});
+  $('jq').hidden=false;
+}
+function responder(i){
+  const q=G&&G.q;if(!q||q.resp)return;q.resp=true;
+  const ok=i>=0&&q.ops[i].ok,bs=[...$('jOps').children],now=Date.now(),seg=(now-q.ini)/1000;
+  q.ops.forEach((o,k)=>{if(o.ok)bs[k].classList.add('ok');else if(k===i)bs[k].classList.add('ko')});
+  if(ok){G.ok++;G.racha++;G.boostX=seg<5?1.35:1.2;G.boost=now+15000;G.lento=now+15000;
+    let t='✅ ¡Correcto! Vas un '+Math.round((G.boostX-1)*100)+' % más rápido 15 s';
+    if(G.racha%3===0){G.escudo=true;t+=' · 🛡️ escudo'}$('jRes').textContent=t}
+  else{G.ko++;G.racha=0;G.rapido=now+15000;$('jRes').textContent=(i<0?'⏰ Sin respuesta':'❌ Fallo')+': el '+perseguidor()[1]+' acelera'}
+  setTimeout(()=>{if(G&&G.q===q){$('jq').hidden=true;G.q=null}},1800);
+}
+let rafJ=0;
+function dibujaJuego(t){
+  rafJ=0;if(!G)return;rafJ=requestAnimationFrame(dibujaJuego);
+  const cv=$('cvJ'),W=cv.clientWidth,H=cv.clientHeight,r=devicePixelRatio||1;if(!W||!H)return;
+  if(cv.width!==Math.round(W*r)||cv.height!==Math.round(H*r)){cv.width=Math.round(W*r);cv.height=Math.round(H*r)}
+  const c=cv.getContext('2d');c.setTransform(r,0,0,r,0,0);
+  const P=pais(),sky=c.createLinearGradient(0,0,0,H);sky.addColorStop(0,P.sky[0]);sky.addColorStop(1,P.sky[1]);c.fillStyle=sky;c.fillRect(0,0,W,H);
+  c.fillStyle='rgba(255,244,200,.85)';c.beginPath();c.arc(W*.82,H*.18,Math.min(W,H)*.07,0,7);c.fill();
+  const lomas=(base,amp,col,par,fr)=>{c.fillStyle=col;c.beginPath();c.moveTo(0,H);for(let x=0;x<=W;x+=8){const u=x+pos*par;c.lineTo(x,base-amp*(.55+.45*Math.sin(u*fr))*(.7+.3*Math.sin(u*fr*.37+1)))}c.lineTo(W,H);c.fill()};
+  lomas(H*.52,H*.16,P.far,.6,.006);lomas(H*.64,H*.1,P.mid,1.4,.011);
+  const ppm=W/200,vx=W*.62,base=H*.8,e0=R&&R.tipo==='ruta'?eleAt(pos):0,ve=ppm*2.5;
+  const gy=d=>{if(!R||R.tipo!=='ruta')return base;return Math.max(H*.35,Math.min(H*.97,base-(eleAt(Math.max(0,Math.min(R.total,d)))-e0)*ve))};
+  // árboles
+  const d0=Math.floor((pos-vx/ppm)/35)*35,d1=pos+(W-vx)/ppm+40;
+  for(let d=d0;d<d1;d+=35){const h=Math.abs(Math.sin(d*12.9898)*43758.5453)%1;if(h>.45)continue;const x=vx+(d-pos)*ppm,y=gy(d),s=.7+h;arbol(c,P.tree,x,y,s)}
+  // suelo
+  c.fillStyle=P.ground;c.beginPath();c.moveTo(0,H);for(let x=0;x<=W;x+=5)c.lineTo(x,gy(pos+(x-vx)/ppm));c.lineTo(W,H);c.fill();
+  c.strokeStyle=P.g2;c.lineWidth=4;c.beginPath();for(let x=0;x<=W;x+=5){const y=gy(pos+(x-vx)/ppm);x?c.lineTo(x,y):c.moveTo(x,y)}c.stroke();
+  // perseguidor
+  const ch=perseguidor(),im=imgAni(ch[0]),dA=pos-G.gap,ax=vx-G.gap*ppm*.55,dorm=Date.now()<G.duerme;
+  if(ax>-70){const ay=gy(dA),bob=dorm?0:Math.abs(Math.sin(t/120))*4,w=Math.min(130,W*.26),h=w*.75;
+    if(im&&im.complete&&im.naturalWidth)c.drawImage(im,ax-w*.85,ay-h+3-bob,w,h);else{c.font=h*.8+'px serif';c.textAlign='center';c.fillText(ch[0],ax-w*.4,ay-4-bob)}
+    if(dorm){c.font='bold 18px Barlow,sans-serif';c.fillStyle='#fff';c.textAlign='center';c.fillText('Zzz',ax-w*.3,ay-h-4)}}
+  else{c.fillStyle='rgba(0,0,0,.45)';c.beginPath();c.roundRect?c.roundRect(8,H*.42,118,34,17):c.rect(8,H*.42,118,34);c.fill();c.font='20px serif';c.textAlign='left';c.fillStyle='#fff';c.fillText(ch[0],16,H*.42+24);c.font='bold 14px Barlow,sans-serif';c.fillText('a '+Math.round(G.gap)+' m',44,H*.42+22)}
+  // ciclista
+  ciclista(c,vx,gy(pos),Math.atan2(gy(pos+3)-gy(pos-3),6*ppm),pos,Date.now()<G.boost,G.escudo);
+  // HUD
+  $('jPais').textContent=P.f+' '+P.n+' · km '+fmt((pos%2000)/1000,2)+' de 2';
+  const pct=Math.max(0,Math.min(100,G.gap/3));$('jMet').style.width=pct+'%';
+  $('jGap').textContent='Ventaja '+Math.max(0,Math.round(G.gap))+' m'+(Date.now()<G.boost?' · ⚡ turbo':'')+(G.escudo?' · 🛡️':'');
+  $('jStats').textContent='✅ '+G.ok+' · ❌ '+G.ko+' · 😱 '+G.pill;
+  if(G.q&&!G.q.resp)$('jTb').style.width=Math.max(0,(G.q.fin-Date.now())/150)+'%';
+}
+function arbol(c,tipo,x,y,s){
+  c.save();c.translate(x,y);c.scale(s,s);c.fillStyle='#4a3020';
+  if(tipo==='palm'){c.fillRect(-2,-46,4,46);c.fillStyle='#2f6b2a';for(let i=0;i<6;i++){c.save();c.translate(0,-46);c.rotate(-2.6+i*.9);c.beginPath();c.ellipse(14,0,15,4,0,0,7);c.fill();c.restore()}}
+  else if(tipo==='baobab'){c.beginPath();c.moveTo(-9,0);c.quadraticCurveTo(-7,-24,-5,-34);c.lineTo(5,-34);c.quadraticCurveTo(7,-24,9,0);c.fill();c.fillStyle='#5d7a3a';c.beginPath();c.ellipse(0,-38,18,8,0,0,7);c.fill()}
+  else if(tipo==='bush'){c.fillStyle='#55703a';c.beginPath();c.ellipse(0,-7,14,8,0,0,7);c.fill()}
+  else{c.fillRect(-1.5,-34,3,34);c.fillStyle='#4f6b2e';c.beginPath();c.ellipse(0,-36,24,6,0,0,7);c.fill()}
+  c.restore();
+}
+function ciclista(c,x,y,ang,d,turbo,escudo){
+  c.save();c.translate(x,y);c.rotate(ang);
+  if(escudo){c.strokeStyle='rgba(120,200,255,.8)';c.lineWidth=3;c.beginPath();c.arc(0,-26,34,0,7);c.stroke()}
+  if(turbo){c.strokeStyle='rgba(255,255,255,.75)';c.lineWidth=2;for(let i=0;i<3;i++){c.beginPath();c.moveTo(-34-i*6,-14-i*8);c.lineTo(-52-i*6,-14-i*8);c.stroke()}}
+  const rw=12,a=d/(rw*.025);
+  [-17,17].forEach(wx=>{c.strokeStyle='#1b1b1b';c.lineWidth=3;c.beginPath();c.arc(wx,-rw,rw,0,7);c.stroke();c.lineWidth=1;for(let k=0;k<4;k++){const b=a+k*.785;c.beginPath();c.moveTo(wx-Math.cos(b)*rw,-rw-Math.sin(b)*rw);c.lineTo(wx+Math.cos(b)*rw,-rw+Math.sin(b)*rw);c.stroke()}});
+  c.strokeStyle='#ff5a36';c.lineWidth=3;c.beginPath();c.moveTo(-17,-rw);c.lineTo(-2,-rw);c.lineTo(10,-30);c.lineTo(-6,-30);c.closePath();c.moveTo(-2,-rw);c.lineTo(-6,-32);c.moveTo(17,-rw);c.lineTo(10,-30);c.lineTo(12,-36);c.stroke();
+  const cr=a*.6,px=-2+Math.cos(cr)*6,py=-rw+Math.sin(cr)*6,qx=-2-Math.cos(cr)*6,qy=-rw-Math.sin(cr)*6;
+  c.strokeStyle='#263238';c.lineWidth=4;c.lineCap='round';
+  c.beginPath();c.moveTo(-6,-34);c.lineTo((-6+px)/2+5,(-34+py)/2);c.lineTo(px,py);c.stroke();
+  c.beginPath();c.moveTo(-6,-34);c.lineTo((-6+qx)/2+5,(-34+qy)/2);c.lineTo(qx,qy);c.stroke();
+  c.strokeStyle='#ff5a36';c.lineWidth=6;c.beginPath();c.moveTo(-6,-34);c.lineTo(6,-46);c.stroke();
+  c.strokeStyle='#f1c9a5';c.lineWidth=3;c.beginPath();c.moveTo(5,-44);c.lineTo(12,-36);c.stroke();
+  c.fillStyle='#f1c9a5';c.beginPath();c.arc(9,-52,5,0,7);c.fill();c.fillStyle='#ffd400';c.beginPath();c.arc(8,-54,5.5,3.3,6.2);c.fill();
+  c.restore();
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&G&&!rafJ)rafJ=requestAnimationFrame(dibujaJuego)});
+
 /* ---------- historial de sesiones ---------- */
 let A=null;
 function nuevoRegistro(){A={m:[],sig:5,wPot:0,tPot:0,maxPot:0,wCad:0,tCad:0,wHr:0,tHr:0,maxHr:0,kj:0,zOk:0,zTot:0,wNiv:0,guardada:false}}
@@ -988,7 +1327,7 @@ const HIST=leer('rutaHistorial',[]);
 let hSel=null;
 function guardarSesion(){
   if(!A||A.guardada||!R||tiempo<60)return;
-  const r={id:Date.now(),fecha:new Date().toISOString(),nombre:R.nombre+(V&&R.tipo==='ruta'?' + vídeo':''),kind:R.tipo==='plan'?R.kind:R.tipo,dur:Math.round(tiempo),km:+(pos/1000).toFixed(2),
+  const r={id:Date.now(),fecha:new Date().toISOString(),nombre:(G?'Safari en bici · ':'')+R.nombre+(V&&R.tipo==='ruta'?' + vídeo':''),kind:R.tipo==='plan'?R.kind:R.tipo,dur:Math.round(tiempo),km:+(pos/1000).toFixed(2),
     potMed:A.tPot?Math.round(A.wPot/A.tPot):null,potMax:Math.round(A.maxPot)||null,cadMed:A.tCad?Math.round(A.wCad/A.tCad):null,
     hrMed:A.tHr?Math.round(A.wHr/A.tHr):null,hrMax:A.maxHr||null,kcal:Math.round(A.kj),zona:A.zTot>30?Math.round(A.zOk/A.zTot*100):null,
     nivMed:+(A.wNiv/tiempo).toFixed(1),completa:acabado,m:A.m};
