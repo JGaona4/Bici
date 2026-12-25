@@ -36,7 +36,7 @@ button,select,input{font:inherit;color:inherit}
 .pill{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--flat);flex:none}
 .dot.on{background:var(--down)}.dot.busy{background:#e8b100}
-body[data-modo=plan] .solo-ruta,body[data-modo=ruta] .solo-plan{display:none!important}
+body[data-modo=plan] .solo-ruta,body[data-modo=ruta] .solo-plan,body[data-modo=video] .solo-ruta,body[data-modo=video] .solo-plan{display:none!important}
 </style>
 <header class="top">
   <div><h1>Ruta en casa</h1><span class="pill"><span class="dot" id="dot"></span><span id="estado">Bici sin conectar</span></span></div>
@@ -51,7 +51,8 @@ body[data-modo=plan] .solo-ruta,body[data-modo=ruta] .solo-plan{display:none!imp
 .ruta{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .ruta .info{flex:1 1 220px;font-size:14px;color:var(--mute)}
 .ruta .info b{color:var(--ink);font-size:16px;display:block}
-#fGpx{position:absolute;width:1px;height:1px;opacity:0}
+#fGpx,#fVid{position:absolute;width:1px;height:1px;opacity:0}
+.tabs button{padding:0 4px}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .form label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 .form input:not([type=checkbox]):not([type=range]),.form select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px;width:100%}
@@ -71,6 +72,7 @@ body[data-modo=plan] .solo-ruta,body[data-modo=ruta] .solo-plan{display:none!imp
   <button role="tab" data-p="pRuta" aria-selected="true">Ruta GPX</button>
   <button role="tab" data-p="pSesion" aria-selected="false">Sesión a medida</button>
   <button role="tab" data-p="pSpin" aria-selected="false">Spinning</button>
+  <button role="tab" data-p="pVideo" aria-selected="false">Vídeo</button>
 </div>
 
 <section class="px" id="pRuta">
@@ -110,6 +112,20 @@ body[data-modo=plan] .solo-ruta,body[data-modo=ruta] .solo-plan{display:none!imp
   <details class="sub"><summary>Ver los bloques de la clase</summary><ol class="bloques" id="cLista"></ol></details>
 </section>
 
+<section class="px" id="pVideo" hidden>
+  <div class="form"><label style="grid-column:1/-1">Enlace de YouTube<input type="url" id="vYt" placeholder="https://www.youtube.com/watch?v=…"></label></div>
+  <div class="fila" style="margin:10px 0"><span class="resumen" style="margin:0">o bien</span><label class="btn" for="fVid">Elegir vídeo del móvil (GoPro…)</label><input type="file" id="fVid" accept="video/*"></div>
+  <p class="resumen" id="vFuente">Ningún vídeo elegido.</p>
+  <div class="form">
+    <label class="chk" style="grid-column:1/-1"><input type="checkbox" id="vGpx"> Sincronizar con la ruta GPX cargada (la misma del vídeo): pendientes reales y mapa</label>
+    <label>Velocidad a la que se grabó (km/h)<input type="number" id="vVelG" min="5" max="60" inputmode="numeric"></label>
+    <label>El vídeo empieza a los … s del GPX<input type="number" id="vOff" step="1" inputmode="numeric"></label>
+  </div>
+  <p class="resumen" style="margin-top:10px">Sin GPX, el vídeo avanza según tu velocidad y la resistencia se queda en el nivel de llano. Con el GPX de esa misma salida (GoPro, Strava, Garmin…), la imagen sigue tu posición y la resistencia sigue las cuestas reales.</p>
+  <button class="btn pri" id="bVideo">Usar este vídeo</button>
+</section>
+
+
 <style>
 .vista{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:10px}
 #map{height:min(40vh,400px);border-radius:16px;background:var(--card);border:1px solid var(--line);z-index:0}
@@ -118,6 +134,19 @@ body[data-modo=plan] .solo-ruta,body[data-modo=ruta] .solo-plan{display:none!imp
 .perfil canvas{position:absolute;inset:0;width:100%;height:100%}
 .perfil .lab{position:absolute;left:10px;top:5px;font-size:13px;color:var(--mute)}
 </style>
+<style>
+.vbox{margin-bottom:10px}
+.vframe{position:relative;aspect-ratio:16/9;background:#000;border-radius:16px;overflow:hidden}
+.vframe iframe,.vframe video{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.vctl{margin-top:8px}
+.vctl .btn{min-height:40px;padding:0 12px}
+body:not([data-video="1"]) .solo-video{display:none!important}
+body[data-video="1"] #map{height:min(26vh,220px)}
+</style>
+<section class="vbox solo-video">
+  <div class="vframe"><div id="ytBox"></div><video id="vEl" playsinline muted preload="auto" hidden></video></div>
+  <div class="fila vctl"><button class="btn" id="bMute" type="button">Activar sonido</button><button class="btn" id="bVmenos" type="button">Vídeo −5 s</button><button class="btn" id="bVmas" type="button">Vídeo +5 s</button><span class="resumen" id="vInfo" style="margin:0"></span></div>
+</section>
 <section class="vista solo-ruta">
   <div id="map"></div>
   <div class="perfil"><canvas id="cv"></canvas><span class="lab" id="pLab">Perfil de la ruta</span></div>
@@ -317,7 +346,7 @@ const PASO=10;let R=null;
 function hav(a,b){const t=Math.PI/180,dLa=(b[0]-a[0])*t,dLo=(b[1]-a[1])*t,x=Math.sin(dLa/2)**2+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dLo/2)**2;return 12742000*Math.asin(Math.sqrt(x))}
 function preparar(nombre,raw){
   const pts=[];let d=0;
-  for(const p of raw){if(!isFinite(p[0])||!isFinite(p[1]))continue;if(pts.length){const s=hav(pts[pts.length-1],p);if(s<0.5)continue;d+=s}pts.push([p[0],p[1],p[2],d])}
+  for(const p of raw){if(!isFinite(p[0])||!isFinite(p[1]))continue;if(pts.length){const s=hav(pts[pts.length-1],p);if(s<0.5)continue;d+=s}pts.push([p[0],p[1],p[2],d,p[3]])}
   if(pts.length<2)throw new Error('El GPX no tiene puntos suficientes.');
   let sinAlt=pts.filter(p=>isFinite(p[2])).length<2;
   if(sinAlt)pts.forEach(p=>p[2]=0);
@@ -327,7 +356,10 @@ function preparar(nombre,raw){
   for(let pase=0;pase<2;pase++){const o=new Float32Array(n);for(let i=0;i<n;i++){let t=0,c=0;for(let q=-3;q<=3;q++){const m=i+q;if(m>=0&&m<n){t+=e[m];c++}}o[i]=t/c}e=o}
   const asc=new Float32Array(n);let mn=Infinity,mx=-Infinity;
   for(let i=0;i<n;i++){if(i)asc[i]=asc[i-1]+Math.max(0,e[i]-e[i-1]);mn=Math.min(mn,e[i]);mx=Math.max(mx,e[i])}
-  R={tipo:'ruta',nombre,pts,total:d,ele:e,asc,min:mn,max:mx,sinAlt};
+  let conHora=pts.every(p=>isFinite(p[4]))&&pts[pts.length-1][4]>pts[0][4];
+  if(conHora){const t0=pts[0][4];let mxT=0;for(const p of pts){p[4]=Math.max(mxT,(p[4]-t0)/1000);mxT=p[4]}}else pts.forEach(p=>p[4]=0);
+  quitarVideo();
+  R={tipo:'ruta',nombre,pts,total:d,ele:e,asc,min:mn,max:mx,sinAlt,conHora};
   $('rNombre').textContent=nombre;
   $('rDatos').textContent=fmt(d/1000,1)+' km · +'+Math.round(asc[n-1])+' m'+(sinAlt?' · el GPX no trae altitud: será todo llano':' · de '+Math.round(mn)+' a '+Math.round(mx)+' m');
   $('pLab').textContent=sinAlt?'Sin datos de altitud':Math.round(mn)+'–'+Math.round(mx)+' m';
@@ -341,7 +373,7 @@ function leerGpx(txt,nombre){
   const x=new DOMParser().parseFromString(txt,'application/xml');
   if(x.getElementsByTagName('parsererror').length)throw new Error('El archivo no es un GPX válido.');
   let nodos=[...x.getElementsByTagNameNS('*','trkpt')];if(nodos.length<2)nodos=[...x.getElementsByTagNameNS('*','rtept')];
-  const raw=nodos.map(n=>{const e=n.getElementsByTagNameNS('*','ele')[0];return[parseFloat(n.getAttribute('lat')),parseFloat(n.getAttribute('lon')),e?parseFloat(e.textContent):NaN]});
+  const raw=nodos.map(n=>{const e=n.getElementsByTagNameNS('*','ele')[0];const tm=n.getElementsByTagNameNS('*','time')[0];return[parseFloat(n.getAttribute('lat')),parseFloat(n.getAttribute('lon')),e?parseFloat(e.textContent):NaN,tm?Date.parse(tm.textContent):NaN]});
   const nm=x.getElementsByTagNameNS('*','name')[0];
   preparar((nm&&nm.textContent.trim())||nombre,raw);
 }
@@ -436,13 +468,14 @@ function pintaMusica(){const a=$('cMusica');if(SP.spot&&R&&R.kind==='spin'&&!tok
 
 /* ---------- planes por tiempo ---------- */
 function usarPlan(kind,p){
+  quitarVideo();
   const segs=kind==='spin'?genSpin(p.L,p.min):genSesion(p),total=segs[segs.length-1].b;
   const nombre=kind==='spin'?'Spinning · '+NIV[p.L]+' · '+p.min+' min':'Sesión de '+p.min+' min · niveles '+p.x+' a '+p.y;
   R={tipo:'plan',kind,params:p,nombre,segs,total};grabar('rutaUltimo',{kind,p});reiniciar();setModo();
 }
 function segAt(t){for(const s of R.segs)if(t<s.b)return s;return R.segs[R.segs.length-1]}
 function setModo(){
-  document.body.dataset.modo=R&&R.tipo==='plan'?'plan':'ruta';
+  document.body.dataset.modo=R&&R.tipo==='plan'?'plan':R&&R.tipo==='video'?'video':'ruta';
   $('actNombre').textContent=R?R.nombre:'Elige una ruta, una sesión o una clase';
   pintaMusica();
   if(mapa&&R&&R.tipo==='ruta')setTimeout(()=>mapa.invalidateSize(),60);
@@ -459,7 +492,7 @@ function serieRuta(){
   const out=[];for(let a=0;a<R.total;a+=200){const b=Math.min(R.total,a+200),g=R.sinAlt?0:(eleAt(b)-eleAt(a))/Math.max(1,b-a)*100,n=objetivoNivel(g),l=out[out.length-1];if(l&&l.n===n)l.b=b;else out.push({a,b,n})}
   cacheK=k;cacheS=out;return out;
 }
-function serie(){if(!R)return null;return R.tipo==='ruta'?{segs:serieRuta(),total:R.total,x:pos,u:'m'}:{segs:R.segs,total:R.total,x:tiempo,u:'s'}}
+function serie(){if(!R)return null;if(R.tipo==='video')return{segs:[{a:0,b:R.total,n:objetivoNivel(0)}],total:R.total,x:pos,u:'m'};return R.tipo==='ruta'?{segs:serieRuta(),total:R.total,x:pos,u:'m'}:{segs:R.segs,total:R.total,x:tiempo,u:'s'}}
 function escalones(cv,segs,total,x,u){
   const W=cv.clientWidth,H=cv.clientHeight,r=devicePixelRatio||1;if(!W||!H)return;
   if(cv.width!==Math.round(W*r)||cv.height!==Math.round(H*r)){cv.width=Math.round(W*r);cv.height=Math.round(H*r)}
@@ -655,7 +688,7 @@ function liberarPantalla(){try{if(wl)wl.release()}catch(e){}wl=null}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&marcha)pedirPantalla()});
 function reiniciar(){if(typeof nuevoRegistro==='function')nuevoRegistro();pos=0;vs=0;tiempo=0;marcha=false;acabado=false;ultObj=null;forzarEnvio=true;$('bStart').textContent='Empezar';liberarPantalla()}
 function objetivoNivel(g){return Math.max(nivelMin,Math.min(S.niveles,Math.round(S.llano+g*S.dif/100*S.porPct)))}
-function nivelObjetivo(){if(!R)return null;if(R.tipo==='ruta')return objetivoNivel(pendAt(pos));return Math.max(nivelMin,Math.min(S.niveles,segAt(tiempo).n))}
+function nivelObjetivo(){if(!R)return null;if(R.tipo!=='plan')return objetivoNivel(pendAt(pos));return Math.max(nivelMin,Math.min(S.niveles,segAt(tiempo).n))}
 function velVirtual(P,g){const m=S.peso+10,th=Math.atan(g/100),F=m*9.81*(Math.sin(th)+0.005*Math.cos(th)),k=0.24,f=v=>P-F*v-k*v*v*v;
   if(f(25)>0)return 25;let lo=0,hi=25;for(let i=0;i<40;i++){const md=(lo+hi)/2;if(f(md)>0)lo=md;else hi=md}return lo}
 function controlar(){
@@ -677,7 +710,7 @@ $('bReset').addEventListener('click',()=>{reiniciar();spPausa();msg(R&&R.tipo===
 function terminar(){
   acabado=true;const guardada=guardarSesion();
   marcha=false;acabado=true;$('bStart').textContent='Empezar';liberarPantalla();
-  if(R.tipo==='ruta')msg('¡Ruta terminada! '+fmt(R.total/1000,1)+' km en '+hms(tiempo)+'.');
+  if(R.tipo!=='plan')msg('¡Ruta terminada! '+fmt(R.total/1000,1)+' km en '+hms(tiempo)+'.');
   else{msg('¡Terminado! '+hms(tiempo)+' y '+fmt(pos/1000,1)+' km.');
     if(R.kind==='spin'){const L=R.params.L;progreso[L]=(progreso[L]||0)+1;grabar('spinProgreso',progreso);SP.L=null;
       const rec=recomendado();if(rec>L)msg('¡Clase completada! Ya puedes pasar al nivel '+rec+' ('+NIV[rec]+').')}}
@@ -688,7 +721,7 @@ function terminar(){
 function tick(){
   const ahora=performance.now(),dt=Math.min(1,(ahora-ultimo)/1000);ultimo=ahora;
   if(marcha&&R){
-    const ruta=R.tipo==='ruta',g=ruta?pendAt(pos):Math.max(-5,Math.min(15,(nivelObjetivo()-S.llano)/S.porPct)),vivo=Date.now()-B.t<3000;let vt=0;
+    const ruta=R.tipo!=='plan',g=ruta?pendAt(pos):Math.max(-5,Math.min(15,(nivelObjetivo()-S.llano)/S.porPct)),vivo=Date.now()-B.t<3000;let vt=0;
     if(vivo)vt=S.vel==='virtual'&&B.pot!=null?velVirtual(Math.max(0,B.pot),g):B.vel/3.6;
     vs+=(vt-vs)*Math.min(1,dt*0.7);if(vt===0&&vs<0.05)vs=0;
     pos+=vs*dt;tiempo+=dt;registrar(dt);
@@ -709,7 +742,7 @@ function pintar(){
   $('vCad').textContent=B.cad!=null?Math.round(B.cad):'–';
   $('vHr').textContent=B.hr||'–';
   $('vTiempo').textContent=hms(tiempo);$('vTiempoT').textContent=plan?'/ '+hms(R.total):'';
-  $('vDist').textContent=fmt(pos/1000,2);$('vDistT').textContent=ruta?'/ '+fmt(R.total/1000,1)+' km':'km';
+  $('vDist').textContent=fmt(pos/1000,2);$('vDistT').textContent=R&&R.tipo!=='plan'?'/ '+fmt(R.total/1000,1)+' km':'km';
   if(ruta){$('vEle').textContent=R.sinAlt?'–':Math.round(eleAt(pos));$('vAsc').textContent=Math.round(ascAt(pos));$('vAscT').textContent='/ '+Math.round(R.asc[R.asc.length-1])+' m'}
   if(ruta&&marca&&Date.now()-ultMapa>1000){ultMapa=Date.now();const ll=posAt(pos);marca.setLatLng(ll);if(S.seguir&&marcha)mapa.panTo(ll)}
   perfil();
@@ -838,6 +871,86 @@ setInterval(async()=>{
       $('spSonando').textContent=it?'♪ '+it.name+' · '+(it.artists||[]).map(a=>a.name).join(', '):''}catch(e){}}
 },1000);
 
+/* ---------- vídeo de la ruta (YouTube o del móvil) ---------- */
+let V=null,yt=null,ytRates=[0.25,0.5,0.75,1,1.25,1.5,1.75,2],vidUrl=null,vFile=null,ultRate=1,ytCbs=[];
+const VS=Object.assign({yt:'',vel:20,off:0,gpx:true},leer('rutaVideo',{}));
+$('vYt').value=VS.yt;$('vVelG').value=VS.vel;$('vOff').value=VS.off;$('vGpx').checked=VS.gpx;
+const ytId=s=>{s=(s||'').trim();const m=s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);return m?m[1]:/^[\w-]{11}$/.test(s)?s:null};
+function leerVS(){VS.yt=$('vYt').value.trim();VS.vel=Math.max(5,Math.min(60,+$('vVelG').value||20));VS.off=Math.round(+$('vOff').value||0);VS.gpx=$('vGpx').checked;grabar('rutaVideo',VS);
+  if(R&&R.tipo==='video'&&V&&V.dur)R.total=V.dur*VS.vel/3.6}
+['vVelG','vOff','vGpx'].forEach(id=>$(id).addEventListener('change',leerVS));
+$('fVid').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;vFile=f;$('vYt').value='';$('vFuente').textContent='Vídeo del móvil: '+f.name});
+$('vYt').addEventListener('change',()=>{if(!$('vYt').value.trim())return;vFile=null;const id=ytId($('vYt').value);$('vFuente').textContent=id?'Vídeo de YouTube listo para usar.':'El enlace no parece de YouTube.'});
+$('bVideo').addEventListener('click',()=>{leerVS();
+  if(vFile)usarVideo({src:'file'});else{const id=ytId(VS.yt);if(!id){msg('Pega un enlace de YouTube o elige un vídeo del móvil.');return}usarVideo({src:'yt',id})}
+  window.scrollTo({top:document.querySelector('.vbox').getBoundingClientRect().top+scrollY-12,behavior:'smooth'})});
+function cargarYT(cb){
+  if(window.YT&&YT.Player)return cb();ytCbs.push(cb);if(ytCbs.length>1)return;
+  window.onYouTubeIframeAPIReady=()=>{ytCbs.splice(0).forEach(f=>f())};
+  const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>msg('No se ha podido cargar YouTube. ¿Hay conexión?');document.head.append(s);
+}
+function quitarVideo(){if(!V)return;try{if(yt)yt.pauseVideo()}catch(e){}$('vEl').pause();V=null;document.body.dataset.video=''}
+function usarVideo(o){
+  quitarVideo();
+  const conGpx=VS.gpx&&R&&R.tipo==='ruta';
+  if(VS.gpx&&!conGpx)msg('No hay ruta GPX cargada: el vídeo irá según tu velocidad.');
+  V={src:o.src,id:o.id||null,dur:0,gpx:conGpx,listo:false,nombre:o.src==='yt'?'Vídeo de YouTube':(vFile?vFile.name.replace(/\.[^.]+$/,''):'Vídeo')};
+  document.body.dataset.video='1';ultRate=1;$('vInfo').textContent='Cargando el vídeo…';
+  if(o.src==='file'){
+    const v=$('vEl');if($('ytBox'))$('ytBox').hidden=true;v.hidden=false;if(vidUrl)URL.revokeObjectURL(vidUrl);vidUrl=URL.createObjectURL(vFile);
+    v.muted=true;v.playbackRate=1;v.onloadedmetadata=()=>vidPreparado(v.duration);v.onerror=()=>msg('Este vídeo no se puede reproducir en el navegador. Prueba con un MP4 (H.264).');v.src=vidUrl;
+  }else{
+    const v=$('vEl');v.hidden=true;v.removeAttribute('src');v.load();$('ytBox').hidden=false;
+    cargarYT(()=>{
+      if(yt&&yt.cueVideoById){yt.cueVideoById(o.id);yt.mute();esperarDurYT()}
+      else yt=new YT.Player('ytBox',{videoId:o.id,playerVars:{playsinline:1,controls:0,rel:0,modestbranding:1,disablekb:1,iv_load_policy:3},
+        events:{onReady:()=>{yt.mute();esperarDurYT()},onError:e=>msg('YouTube no deja usar este vídeo aquí (error '+e.data+'). Prueba con otro.')}});
+    });
+  }
+  grabar('rutaUltimo',{kind:'video',src:o.src,id:o.id||null,gpx:conGpx});
+}
+function esperarDurYT(){let n=0;const i=setInterval(()=>{const d=yt&&yt.getDuration?yt.getDuration():0;
+  if(d>0){clearInterval(i);try{const r=yt.getAvailablePlaybackRates();if(r&&r.length)ytRates=r}catch(e){}vidPreparado(d)}
+  else if(++n>60){clearInterval(i);msg('YouTube no da la duración del vídeo. Prueba a recargar.')}},300)}
+function vidPreparado(dur){
+  if(!V||!(dur>0))return;V.dur=dur;V.listo=true;
+  if(!V.gpx)R={tipo:'video',nombre:V.nombre,total:dur*VS.vel/3.6};
+  reiniciar();setModo();
+  $('vInfo').textContent=hms(dur)+(V.gpx?(R.conHora?' · sincronizado por hora con el GPX':' · repartido a lo largo del GPX'):' · grabado a '+VS.vel+' km/h');
+  vidSeek(videoT(0));setTimeout(()=>{if(!marcha)vidPause()},700);
+  msg('Vídeo listo. Pedalea y pulsa Empezar.');
+}
+function tAt(d){const p=R.pts;let lo=0,hi=p.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(p[m][3]<=d)lo=m;else hi=m}const a=p[lo],b=p[hi],k=b[3]>a[3]?Math.max(0,Math.min(1,(d-a[3])/(b[3]-a[3]))):0;return a[4]+(b[4]-a[4])*k}
+function videoT(d){
+  if(!V||!V.dur||!R)return 0;let t;
+  if(V.gpx&&R.tipo==='ruta')t=R.conHora?tAt(d):d/R.total*V.dur;else t=d/(VS.vel/3.6);
+  return Math.max(0,Math.min(V.dur-0.5,t-VS.off));
+}
+const vidCur=()=>V.src==='yt'?(yt&&yt.getCurrentTime?yt.getCurrentTime():0):$('vEl').currentTime;
+const vidPlaying=()=>V.src==='yt'?!!(yt&&yt.getPlayerState&&yt.getPlayerState()===1):!$('vEl').paused;
+function vidSeek(t){try{if(V.src==='yt'){if(yt&&yt.seekTo)yt.seekTo(t,true)}else $('vEl').currentTime=t}catch(e){}}
+function vidPlay(){try{if(V.src==='yt')yt.playVideo();else $('vEl').play().catch(()=>{})}catch(e){}}
+function vidPause(){try{if(!V)return;if(V.src==='yt'){if(yt&&yt.pauseVideo)yt.pauseVideo()}else $('vEl').pause()}catch(e){}}
+function vidRate(r){
+  if(V.src==='yt'){const q=ytRates.reduce((a,b)=>Math.abs(b-r)<Math.abs(a-r)?b:a,1);if(q!==ultRate){try{yt.setPlaybackRate(q)}catch(e){}ultRate=q}}
+  else{const q=Math.round(r*20)/20;if(Math.abs(q-ultRate)>=0.05){$('vEl').playbackRate=q;ultRate=q}}
+}
+setInterval(()=>{
+  if(!V||!V.listo||!R)return;
+  if(!(marcha&&vs>0.4)){if(vidPlaying())vidPause();return}
+  const tgt=videoT(pos),diff=tgt-vidCur();
+  if(Math.abs(diff)>6){vidSeek(tgt);return}
+  const base=Math.max(0,videoT(pos+vs*2)-tgt)/2,mx=V.src==='yt'?2:4,mn=V.src==='yt'?0.25:0.1;
+  vidRate(Math.max(mn,Math.min(mx,base+diff*0.25)));
+  if(!vidPlaying())vidPlay();
+},500);
+$('bMute').addEventListener('click',()=>{if(!V)return;let m;
+  if(V.src==='yt'){if(!yt)return;m=!yt.isMuted();if(m)yt.mute();else yt.unMute()}else{const v=$('vEl');v.muted=!v.muted;m=v.muted}
+  $('bMute').textContent=m?'Activar sonido':'Silenciar'});
+const ajustar=s=>{VS.off+=s;$('vOff').value=VS.off;grabar('rutaVideo',VS);if(V&&V.listo)vidSeek(videoT(pos))};
+$('bVmenos').addEventListener('click',()=>ajustar(5));
+$('bVmas').addEventListener('click',()=>ajustar(-5));
+
 /* ---------- historial de sesiones ---------- */
 let A=null;
 function nuevoRegistro(){A={m:[],sig:5,wPot:0,tPot:0,maxPot:0,wCad:0,tCad:0,wHr:0,tHr:0,maxHr:0,kj:0,zOk:0,zTot:0,wNiv:0,guardada:false}}
@@ -854,7 +967,7 @@ const HIST=leer('rutaHistorial',[]);
 let hSel=null;
 function guardarSesion(){
   if(!A||A.guardada||!R||tiempo<60)return;
-  const r={id:Date.now(),fecha:new Date().toISOString(),nombre:R.nombre,kind:R.tipo==='ruta'?'ruta':R.kind,dur:Math.round(tiempo),km:+(pos/1000).toFixed(2),
+  const r={id:Date.now(),fecha:new Date().toISOString(),nombre:R.nombre+(V&&R.tipo==='ruta'?' + vídeo':''),kind:R.tipo==='plan'?R.kind:R.tipo,dur:Math.round(tiempo),km:+(pos/1000).toFixed(2),
     potMed:A.tPot?Math.round(A.wPot/A.tPot):null,potMax:Math.round(A.maxPot)||null,cadMed:A.tCad?Math.round(A.wCad/A.tCad):null,
     hrMed:A.tHr?Math.round(A.wHr/A.tHr):null,hrMax:A.maxHr||null,kcal:Math.round(A.kj),zona:A.zTot>30?Math.round(A.zOk/A.zTot*100):null,
     nivMed:+(A.wNiv/tiempo).toFixed(1),completa:acabado,m:A.m};
@@ -928,6 +1041,7 @@ pintaSesion();
 try{const u=leer('rutaUltimo',null);
   if(u&&(u.kind==='spin'||u.kind==='sesion')){usarPlan(u.kind,u.p);verTab(u.kind==='spin'?'pSpin':'pSesion');msg('Se ha cargado tu última '+(u.kind==='spin'?'clase':'sesión')+'.')}
   else if(u&&u.kind==='demo')demo();
+  else if(u&&u.kind==='video'&&u.src==='yt'&&u.id){if(u.gpx){const t=localStorage.getItem('rutaGpx');if(t)leerGpx(t,localStorage.getItem('rutaNombre')||'Ruta')}usarVideo({src:'yt',id:u.id});verTab('pVideo')}
   else{const t=localStorage.getItem('rutaGpx');if(t){leerGpx(t,localStorage.getItem('rutaNombre')||'Ruta');msg('Se ha cargado tu última ruta.')}}
 }catch(e){log('No se pudo recuperar la última actividad: '+e.message)}
 spVuelta().then(spPintar);
