@@ -82,6 +82,12 @@ body[data-modo=plan] .solo-ruta,body[data-modo=ruta] .solo-plan,body[data-modo=v
     <input type="file" id="fGpx">
     <button class="btn" id="bDemo">Ruta de prueba</button>
   </div>
+  <div class="form" id="recorte" hidden style="margin-top:12px;align-items:end">
+    <label>Empezar en el km<input type="number" id="rDesde" min="0" step="0.1" inputmode="decimal"></label>
+    <label>Terminar en el km<input type="number" id="rHasta" min="0" step="0.1" inputmode="decimal"></label>
+    <button class="btn" id="bRecortar" type="button">Recortar</button>
+    <button class="btn" id="bCima" type="button">Solo la subida (hasta la cima)</button>
+  </div>
 </section>
 
 <section class="px" id="pSesion" hidden>
@@ -363,8 +369,23 @@ function preparar(nombre,raw){
   $('rNombre').textContent=nombre;
   $('rDatos').textContent=fmt(d/1000,1)+' km · +'+Math.round(asc[n-1])+' m'+(sinAlt?' · el GPX no trae altitud: será todo llano':' · de '+Math.round(mn)+' a '+Math.round(mx)+' m');
   $('pLab').textContent=sinAlt?'Sin datos de altitud':Math.round(mn)+'–'+Math.round(mx)+' m';
+  $('recorte').hidden=false;$('rDesde').value=0;$('rHasta').value=(d/1000).toFixed(1);
   reiniciar();setModo();dibujarRuta();
 }
+function recortar(a,b,suf){
+  if(!R||R.tipo!=='ruta')return;
+  a=Math.max(0,a);b=Math.min(R.total,b);if(!(b-a>200)){msg('El tramo tiene que medir más de 200 m.');return}
+  const raw=R.pts.filter(p=>p[3]>=a&&p[3]<=b).map(p=>[p[0],p[1],p[2],R.conHora?p[4]*1000:NaN]);
+  const nombre=R.nombre.replace(/ \((hasta la cima|recortada)\)$/,'')+' ('+suf+')';
+  preparar(nombre,raw);
+  const gpx='<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Ruta en casa" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>'+nombre.replace(/[<&]/g,'')+'</name><trkseg>'+
+    raw.map(p=>'<trkpt lat="'+p[0]+'" lon="'+p[1]+'"><ele>'+p[2]+'</ele>'+(isFinite(p[3])?'<time>'+new Date(p[3]).toISOString()+'</time>':'')+'</trkpt>').join('')+'</trkseg></trk></gpx>';
+  try{localStorage.setItem('rutaGpx',gpx);localStorage.setItem('rutaNombre',nombre)}catch(e){}
+  grabar('rutaUltimo',{kind:'ruta'});
+  msg('Ruta recortada: '+fmt(R.total/1000,1)+' km.');
+}
+$('bRecortar').addEventListener('click',()=>recortar((+$('rDesde').value||0)*1000,(+$('rHasta').value||0)*1000,'recortada'));
+$('bCima').addEventListener('click',()=>{if(!R||R.tipo!=='ruta')return;let im=0;for(let i=1;i<R.ele.length;i++)if(R.ele[i]>R.ele[im])im=i;recortar(0,im*PASO+20,'hasta la cima')});
 function eleAt(d){const x=Math.max(0,Math.min(R.total,d))/PASO,i=Math.min(Math.floor(x),R.ele.length-2),k=Math.min(1,x-i);return R.ele[i]+(R.ele[i+1]-R.ele[i])*k}
 function pendAt(d){if(!R||R.tipo!=='ruta'||R.sinAlt)return 0;const a=Math.max(0,d-20),b=Math.min(R.total,d+20);if(b-a<5)return 0;return Math.max(-25,Math.min(25,(eleAt(b)-eleAt(a))/(b-a)*100))}
 function ascAt(d){return R.asc[Math.min(R.asc.length-1,Math.floor(d/PASO))]}
